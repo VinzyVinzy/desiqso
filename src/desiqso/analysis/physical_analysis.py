@@ -199,8 +199,8 @@ def plot_color_graphs(x_cols : list) -> None:
         _, _ = plt.subplots(figsize=(10, 6))
 
         # Plotting the magnitudes as a function of the QSO redshift for the parent sample and the candidates system
-        plt.scatter(qsoz, mag_parent, s=2, label=f"parent sample (N={len(mag_parent)})", alpha=0.5, color="k", linewidth=0.5)
-        plt.scatter(merged_table.loc[mask & candidates_mask, ColNames.QSO_Z], mag_cand, s=25, label=f"candidates (N={len(mag_cand)})", alpha=0.5, color="r", linewidth=0.5)
+        plt.scatter(qsoz, mag_parent, s=2, label=rf"Search Sample ($N={len(mag_parent)}$)", alpha=0.5, color="k", linewidth=0.5)
+        plt.scatter(merged_table.loc[mask & candidates_mask, ColNames.QSO_Z], mag_cand, s=25, label=rf"Detected Candidates ($N={len(mag_cand)}$)", alpha=0.5, color="r", linewidth=0.5)
 
         # Retrieving the bins for the QSO redshift and computing the bins centers
         qsoz_bins = bins[ColNames.QSO_Z]
@@ -215,13 +215,13 @@ def plot_color_graphs(x_cols : list) -> None:
             # Computing the median magnitude value for the current bin and storing it in the array
             median_mag[i] = np.median(mag_parent[bin_mask]) if np.any(bin_mask) else np.nan
         # Plotting the median magnitude values as a function of the bins centers
-        plt.plot(bins_centers, median_mag, label="median magnitude (parent sample)", color="blue", linewidth=2)
+        plt.plot(bins_centers, median_mag, label="median magnitude (Search Sample)", color="blue", linewidth=2)
 
         # Setting the title, labels and legend
         plt.title(f"{band}-band magnitude as a function of {ColNames.QSO_Z}")
         plt.xlabel(ColNames.QSO_Z)
         plt.ylabel(f"{band}-band magnitude (mag)")
-        plt.legend(title=ColNames.CATEGORY, loc="upper right", fontsize=12)
+        plt.legend(loc="upper right", fontsize=10)
         # Adding a grid
         plt.grid(alpha=0.3)
 
@@ -274,23 +274,23 @@ def plot_color_graphs(x_cols : list) -> None:
         plotting_bins = np.linspace(np.quantile(all_data, 0.02), np.quantile(all_data, 0.98), 10)
 
         # Plotting the magnitude excess distribution as a function of the x-axis column for the parent sample
-        ax1.hist(parent["mag_excess"], bins=plotting_bins, alpha=0.5, label=f"parent sample (N={len(parent)})", edgecolor="k", histtype='step', linewidth=2)
+        ax1.hist(parent["mag_excess"], bins=plotting_bins, alpha=0.5, label=rf"Search Sample ($N={len(parent)}$)", edgecolor="k", histtype='step', linewidth=2)
         # Plotting the magnitude excess distribution as a function of the x-axis column for the candidates system
-        ax2.hist(cand["mag_excess"], bins=plotting_bins, alpha=0.7, label=f"candidates (N={len(cand)})", edgecolor="r", histtype='step', linewidth=2)
+        ax2.hist(cand["mag_excess"], bins=plotting_bins, alpha=0.7, label=rf"Detected Candidates ($N={len(cand)}$)", edgecolor="r", histtype='step', linewidth=2)
 
         # Adding a vertical line at the mean magnitude excess value for the candidates system and parent sample to highlight the difference between the two distributions
-        ax2.axvline(cand["mag_excess"].median(), color="r", linestyle="--", label=f"median magnitude excess (candidates)", linewidth=2)
-        ax1.axvline(parent["mag_excess"].median(), color="k", linestyle="--", label=f"median magnitude excess (parent sample)", linewidth=2)
+        ax2.axvline(cand["mag_excess"].median(), color="r", linestyle="--", label=f"median magnitude excess (Detected Candidates)", linewidth=2)
+        ax1.axvline(parent["mag_excess"].median(), color="k", linestyle="--", label=f"median magnitude excess (Search Sample)", linewidth=2)
 
         # Setting the title and axis labels
         plt.title(f"{band}-band magnitude excess as a function of {ColNames.QSO_Z}")
         ax1.set_xlabel(f"{band}-band magnitude excess (mag)")
-        ax1.set_ylabel(f"Number of systems of the parent sample")
-        ax2.set_ylabel(f"Number of systems of the candidates")
+        ax1.set_ylabel(f"Number of spectra of the Search Sample")
+        ax2.set_ylabel(f"Number of spectra of the Detected Candidates")
         # Setting the legend
         handles1, labels1 = ax1.get_legend_handles_labels()
         handles2, labels2 = ax2.get_legend_handles_labels()
-        plt.legend(handles1 + handles2, labels1 + labels2, title=ColNames.CATEGORY, loc="upper left", fontsize=10)
+        plt.legend(handles1 + handles2, labels1 + labels2, loc="upper left", fontsize=8)
         # Adding a grid
         plt.grid(alpha=0.3)
 
@@ -365,9 +365,9 @@ def plot_color_graphs(x_cols : list) -> None:
             color_array_cand = mag1_cand - mag2_cand
 
             # Plotting the color values as a function of the x-axis column for the parent sample
-            plt.scatter(x, color_array, s=2, label=f"parent sample (N={len(x)})", alpha=0.5, color="k", linewidth=0.5)
+            plt.scatter(x, color_array, s=2, label=rf"Search Sample ($N={len(x)}$)", alpha=0.5, color="k", linewidth=0.5)
             # Plotting the color values as a function of the x-axis column for the candidates system
-            plt.scatter(x_cand, color_array_cand, s=25, label=f"candidates (N={len(x_cand)})", alpha=0.7, color="r", linewidth=0.5)
+            plt.scatter(x_cand, color_array_cand, s=25, label=rf"Detected Candidates ($N={len(x_cand)}$)", alpha=0.7, color="r", linewidth=0.5)
             
             # Computing bins for the x-axis column
             x_bins = bins[x_col]
@@ -383,13 +383,13 @@ def plot_color_graphs(x_cols : list) -> None:
                 # Computing the median color value for the current bin and storing it in the array
                 median_color[i] = np.median(color_array[bin_mask]) if np.any(bin_mask) else np.nan
             # Plotting the median color values as a function of the bins centers
-            plt.plot(bins_centers, median_color, label="median color (parent sample)", color="blue", linewidth=2)
+            plt.plot(bins_centers, median_color, label="Median color (Search Sample)", color="blue", linewidth=2)
 
             # Setting the title, labels and legend
             plt.title(f"{color_name} color as a function of {x_col}")
-            plt.xlabel(x_col)
-            plt.ylabel(f"{color_name} color (mag)")
-            plt.legend(title=ColNames.CATEGORY, loc="upper left", fontsize=12)
+            plt.xlabel(r"$z_{\mathrm{quasar}}$") if x_col == ColNames.QSO_Z else plt.xlabel(f"{x_col}")
+            plt.ylabel(rf"${color_name}$ (mag)")
+            plt.legend(loc="upper left", fontsize=10)
             # Adding a grid
             plt.grid(alpha=0.3)
 
@@ -446,23 +446,23 @@ def plot_color_graphs(x_cols : list) -> None:
             plotting_bins = np.linspace(np.quantile(all_data, 0.02), np.quantile(all_data, 0.98), 10)
 
             # Plotting the color excess distribution as a function of the x-axis column for the parent sample
-            ax1.hist(parent["color_excess"], bins=plotting_bins, alpha=0.5, label=f"parent sample (N={len(parent)})", edgecolor="k", histtype='step', linewidth=2)
+            ax1.hist(parent["color_excess"], bins=plotting_bins, alpha=0.5, label=rf"Parent Sample ($N={len(parent)}$)", edgecolor="k", histtype='step', linewidth=2)
             # Plotting the color excess distribution as a function of the x-axis column for the candidates system
-            ax2.hist(cand["color_excess"], bins=plotting_bins, alpha=0.7, label=f"candidates (N={len(cand)})", edgecolor="r", histtype='step', linewidth=2)
+            ax2.hist(cand["color_excess"], bins=plotting_bins, alpha=0.7, label=rf"Detected Candidates ($N={len(cand)}$)", edgecolor="r", histtype='step', linewidth=2)
 
             # Adding a vertical line at the mean color excess value for the candidates system and parent sample to highlight the difference between the two distributions
-            ax2.axvline(cand["color_excess"].median(), color="r", linestyle="--", label=f"median color excess (candidates)", linewidth=2)
-            ax1.axvline(parent["color_excess"].median(), color="k", linestyle="--", label=f"median color excess (parent sample)", linewidth=2)
+            ax2.axvline(cand["color_excess"].median(), color="r", linestyle="--", label=f"Median color excess (Detected Candidates)", linewidth=2)
+            ax1.axvline(parent["color_excess"].median(), color="k", linestyle="--", label=f"Median color excess (Parent Sample)", linewidth=2)
 
             # Setting the title and axis labels
             plt.title(f"{color_name} color excess as a function of {x_col}")
-            ax1.set_xlabel(f"{color_name} color excess (mag)")
-            ax1.set_ylabel(f"Number of systems of the parent sample")
-            ax2.set_ylabel(f"Number of systems of the candidates")
+            ax1.set_xlabel(rf"$E({color_name})$ (mag)")
+            ax1.set_ylabel(f"Number of spectra of the Parent Sample")
+            ax2.set_ylabel(f"Number of spectra of the Detected Candidates")
             # Setting the legend
             handles1, labels1 = ax1.get_legend_handles_labels()
             handles2, labels2 = ax2.get_legend_handles_labels()
-            plt.legend(handles1 + handles2, labels1 + labels2, title=ColNames.CATEGORY, loc="upper left", fontsize=10)
+            plt.legend(handles1 + handles2, labels1 + labels2, loc="upper left", fontsize=8)
             # Adding a grid
             plt.grid(alpha=0.3)
 

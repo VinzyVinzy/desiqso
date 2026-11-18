@@ -16,6 +16,8 @@ dependencies = [
     "pandas (>=3.0.3,<4.0.0)",
     "voigtfit (>=3.22,<4.0)",
     "astroquery (>=0.4.11,<0.5.0)",
+    "dust-extinction (>=1.7,<2.0)",
+    "speclite (>=1.0.0,<2.0.0)",
 ]
 
 [tool.poetry]

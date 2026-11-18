@@ -35,7 +35,7 @@ settings = {
 PVALUE_THRESHOLD = -10.
 
 # Threshold for the correlation parameter to consider a successful cross-correlation detection
-CORRELATION_PARAM_THRESHOLD = 0.42
+CORRELATION_PARAM_THRESHOLD = 0.43
 
 # Threshold for the Core Transmission to consider a successful cross-correlation detection
 CORE_TRANSMISSION_THRESHOLD = 0.2
@@ -45,7 +45,7 @@ CORE_TRANSMISSION_THRESHOLD = 0.2
 # ================
 
 # Minimum redshift for QSOs spectra retrieval
-REDSHIFT_RANGE = [2.5, 10.]
+REDSHIFT_RANGE = [2.6, 10.]
 
 # Number of QSOs spectra to retrieve by RA slice
 NUMBER_OF_SPECTRA = 10000
@@ -133,6 +133,12 @@ CROSS_CORRELATION_RESULTS_FOLDER = RESULTS_FOLDER + "results/cross_correlation/"
 # Path to cross-correlation analysis figures folder
 CROSS_CORRELATION_FIGURES_FOLDER = RESULTS_FOLDER + "figures/cross-correlation/"
 
+# Path to the synthetic photometry analysis results folder
+PHOTOMETRY_ANALYSIS_FOLDER = RESULTS_FOLDER + "figures/photometry/"
+
+# Path to the composite spectra folder built
+COMPOSITE_SPECTRA_BUILT_FOLDER = RESULTS_FOLDER + "results/composite_spectra/"
+
 # Path to program evaluation results folder
 DEPENDECY_RESULTS_FOLDER = RESULTS_FOLDER +"figures/dependency/"
 
@@ -144,3 +150,6 @@ NEW_CANDIDATES_PATH = RESULTS_FOLDER + "results/new_candidates.txt"
 
 # Path to the exported lists folder
 EXPORTED_LISTS_FOLDER = RESULTS_FOLDER + "results/exported_lists/"
+
+# Path to the composite spectra folder
+COMPOSITE_SPECTRA_FOLDER = "data/external/quasar_composite/"

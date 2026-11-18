@@ -1,9 +1,7 @@
 """
 This module contains functions to create and plot stacked spectra from a set of individual spectra. 
 
-The main function, `spectra_stacker`, retrieves the analysis results, loads the synthetic H₂ profiles, 
-and computes the stacked spectra using different stacking methods (raw, inverse variance weighted, mean,
- and median). The resulting stacked spectra are then plotted and saved in the specified output folder.
+The main function, `spectra_stacker`, retrieves the analysis results, loads the synthetic H₂ profiles, and computes the stacked spectra using different stacking methods (raw, inverse variance weighted, mean, and median). The resulting stacked spectra are then plotted and saved in the specified output folder.
 """
 
 # Packages import
@@ -13,17 +11,19 @@ import matplotlib.pyplot as plt
 import numpy as np
 import os
 import pandas as pd
+from pathlib import Path
 from tqdm import tqdm
 from VoigtFit.container.lines import lineList
 
 # Local imports
 from src.desiqso.analysis.absorption_masks import compute_h2_absorption_masks
 from src.desiqso.data.synthetic_profiles import wl_grid_const_speed
-from src.desiqso.config import (settings, SPECTRA_PLOTS_FOLDER,)
-from src.desiqso.constants import (ColNames, Modes, COLUMN_FILE_LABELS,)
+from src.desiqso.config import (settings, SPECTRA_PLOTS_FOLDER, COMPOSITE_SPECTRA_BUILT_FOLDER,)
+from src.desiqso.constants import (ColNames, Modes, Categories, COLUMN_FILE_LABELS,)
 from src.desiqso.data.loader import load_spectrum_from_filename
 from src.desiqso.models.dataset import AnalysisResults
 from src.desiqso.models.profile import ProfileManager
+from src.desiqso.models.spectrum import SpectrumRecord
 from src.desiqso.utils.helpers import compute_constant_continuum
 
 # Do not show numpy warnings (neccessary for the VoigtFit package)
@@ -32,6 +32,550 @@ warnings.filterwarnings("ignore",
     message="Input line 1 contained no data.*",
     category=UserWarning
 )
+
+# Function to build the composite quasar spectra for our different sample 
+def build_composite_spectra() -> None:
+    """"""
+
+    # Creating the cache directory
+    cache_dir = Path(COMPOSITE_SPECTRA_BUILT_FOLDER) / "cache"
+    cache_dir.mkdir(parents=True, exist_ok=True)
+
+    # Defining the cache file
+    cache_file = cache_dir / "composite_spectra.npz"
+
+    # Checking whether a cached version already exists
+    if cache_file.exists():
+        print("\n[INFO] Loading stacked spectra from cache...\n")
+        with np.load(cache_file) as cache:
+            rest_grid = cache["rest_grid"]
+            conf_stack = cache["conf_stack"]
+            conf_ncontrib = cache["conf_ncontrib"]
+            unsu_stack = cache["unsu_stack"]
+            unsu_ncontrib = cache["unsu_ncontrib"]
+            reje_stack = cache["reje_stack"]
+            reje_ncontrib = cache["reje_ncontrib"]
+            sear_stack = cache["sear_stack"]
+            sear_ncontrib = cache["sear_ncontrib"]
+
+    # If there are no cached version, build the composite spectra
+    else:
+        print("\n[INFO] Building composite spectra...\n")
+
+        AnalysisResults.load_results()
+        data = AnalysisResults.results_survey(thresholds_dict={ColNames.QSO_Z : (2.6, None), ColNames.SNR : (3.0, None)})
+        conf = data[ColNames.CATEGORY].isin([Categories.CONFIRMED])
+        unsu = data[ColNames.CATEGORY].isin([Categories.UNSURE])
+        reje = data[ColNames.CATEGORY].isin([Categories.REJECTED])
+        sear = data[ColNames.CATEGORY].isin([Categories.OTHER])
+
+        # Creating a common rest-frame wavelength grid, with a constant velocity pixel size
+        rest_grid = wl_grid_const_speed(800., 2500., 5.)
+
+        # Reference wavelength interval for constant rescaling
+        ref_wave = [2000., 2040.]
+
+        # Initialising accumulation arrays
+        conf_flux_sum = np.zeros_like(rest_grid)
+        conf_ncontrib = np.zeros_like(rest_grid, dtype=int)
+        unsu_flux_sum = np.zeros_like(rest_grid)
+        unsu_ncontrib = np.zeros_like(rest_grid, dtype=int)
+        reje_flux_sum = np.zeros_like(rest_grid)
+        reje_ncontrib = np.zeros_like(rest_grid, dtype=int)
+        sear_flux_sum = np.zeros_like(rest_grid)
+        sear_ncontrib = np.zeros_like(rest_grid, dtype=int)
+
+        # Looping over the table to plot the stacked spectrum
+        for _, row in tqdm(data.iterrows(), total=len(data), desc="Retrieving spectra data for building composite", unit="spectra"):
+
+            # Loading the spectrum
+            spectrum = load_spectrum_from_filename(row[ColNames.FILENAME])
+
+            # Selecting the corresponding redshift to rebin the spectrum
+            z = spectrum.redshift
+
+            # Transforming the wavelength into the quasar rest frame and retrieving the relevant values
+            rest_wave = spectrum.wavelength / (1. + z)
+            flux = spectrum.flux * (1. + z)
+            ivar = spectrum.ivar / (1. + z)**2
+
+            # Selecting valid pixels
+            valid = (np.isfinite(rest_wave) & np.isfinite(flux) & np.isfinite(ivar) & (ivar > 0))
+            if np.sum(valid) < 2:
+                continue
+
+            # Sorting the arrays by wavelength
+            order = np.argsort(rest_wave[valid])
+            wave = rest_wave[valid][order]
+            flux = flux[valid][order]
+            ivar = ivar[valid][order]
+
+            # Calculating the reference flux using the dedicated spectral region
+            ref_mask = ((wave >= ref_wave[0]) & (wave <= ref_wave[1]))
+            if not np.any(ref_mask):
+                continue
+            ref_flux = np.median(flux[ref_mask])
+            if not np.isfinite(ref_flux) or ref_flux <= 0:
+                continue
+
+            # Rescaling the spectrum by a constant, and the inverse variance
+            flux_scaled = flux / ref_flux
+            ivar_scaled = ivar / ref_flux**2
+
+            # Interpolating onto the common wavelength grid
+            flux_interp = np.interp(rest_grid, wave, flux_scaled, left=np.nan, right=np.nan)
+            ivar_interp = np.interp(rest_grid, wave, ivar_scaled, left=0, right=0)
+
+            # Identifying the valid interpolated pixels
+            valid_interp = (np.isfinite(flux_interp) & (ivar_interp > 0))
+
+            # Accumulating the fluxes
+            if conf.loc[row.name]:
+                conf_flux_sum[valid_interp] += flux_interp[valid_interp]
+                conf_ncontrib[valid_interp] += 1
+            if unsu.loc[row.name]:
+                unsu_flux_sum[valid_interp] += flux_interp[valid_interp]
+                unsu_ncontrib[valid_interp] += 1 
+            if reje.loc[row.name]:
+                reje_flux_sum[valid_interp] += flux_interp[valid_interp]
+                reje_ncontrib[valid_interp] += 1 
+            if sear.loc[row.name]:
+                sear_flux_sum[valid_interp] += flux_interp[valid_interp]
+                sear_ncontrib[valid_interp] += 1           
+
+        # Computing the arithmetic means
+        conf_stack = np.divide(conf_flux_sum, conf_ncontrib, out=np.full_like(conf_flux_sum, np.nan), where=(conf_ncontrib > 0))
+        unsu_stack = np.divide(unsu_flux_sum, unsu_ncontrib, out=np.full_like(unsu_flux_sum, np.nan), where=(unsu_ncontrib > 0))
+        reje_stack = np.divide(reje_flux_sum, reje_ncontrib, out=np.full_like(reje_flux_sum, np.nan), where=(reje_ncontrib > 0))
+        sear_stack = np.divide(sear_flux_sum, sear_ncontrib, out=np.full_like(sear_flux_sum, np.nan), where=(sear_ncontrib > 0))
+
+        # Saving the results
+        np.savez_compressed(
+            cache_file,
+            rest_grid=rest_grid,
+            conf_stack=conf_stack,
+            conf_ncontrib=conf_ncontrib,
+            unsu_stack=unsu_stack,
+            unsu_ncontrib=unsu_ncontrib,
+            reje_stack=reje_stack,
+            reje_ncontrib=reje_ncontrib,
+            sear_stack=sear_stack,
+            sear_ncontrib=sear_ncontrib
+        )
+
+        print(f"\n[INFO] Composite spectra saved to {cache_file}\n")
+
+    # Creating the figures directory
+    figures_dir = Path(COMPOSITE_SPECTRA_BUILT_FOLDER) / "figures"
+    figures_dir.mkdir(parents=True, exist_ok=True)
+
+    # Turn off interactive mode to prevent visual artifacts and update plot settings
+    plt.ioff()
+    settings["ytick.right"] = True
+    settings["xtick.top"]   = True
+    plt.rcParams.update(**settings)
+
+    # Initializing dictionaries
+    spectra = {
+        "Confirmed": conf_stack,
+        "Unsure": unsu_stack,
+        "Rejected": reje_stack,
+        "Search sample": sear_stack
+    }
+    ncontrib = {
+        "Confirmed": conf_ncontrib,
+        "Unsure": unsu_ncontrib,
+        "Rejected": reje_ncontrib,
+        "Search sample": sear_ncontrib
+    }
+
+    # Wavelength windows of interest (rest-frame Angstroms)
+    windows = {
+        "UV continuum"          : (1000, 1150),
+        "Ly-alpha emission"     : (1150, 1300),
+        "C IV emission"         : (1450, 1650),
+        "C III emission"        : (1800, 2000),
+        "Si IV & O IV emission" : (1350, 1450),
+        "Complete spectrum"     : (800, 2500),
+    }
+
+    # Defining plot colors and alphas
+    colors = {
+        "Confirmed"     : "tab:green",
+        "Unsure"        : "tab:orange",
+        "Rejected"      : "tab:red",
+        "Search sample" : "black",
+    }
+    alphas = {
+        "Confirmed"     : 0.8,
+        "Unsure"        : 0.5,
+        "Rejected"      : 0.5,
+        "Search sample" : 0.8,
+    }
+
+    # Looping over the wavelength windows
+    for window_name, (wave_min, wave_max) in windows.items():
+        
+        # Selecting the spectral region
+        mask = ((rest_grid >= wave_min) & (rest_grid <= wave_max))
+        wave = rest_grid[mask]
+        if len(wave) == 0:
+            continue
+
+        # Creating the figure
+        fig, (ax, ax_n) = plt.subplots(2, 1, figsize=(11,7), sharex=True, gridspec_kw={"height_ratios":[3,1], "hspace":0.05})
+
+        # Upper panel: composite spectra
+        all_flux = []
+        for name, flux in spectra.items():
+            flux_window = flux[mask]
+            ax.plot(wave, flux_window, color=colors[name], alpha=alphas[name], lw=1.3, label=name)
+            all_flux.extend(flux_window[np.isfinite(flux_window)])
+        if len(all_flux) > 0:
+            ymin, ymax = np.nanpercentile(all_flux, [0.2,99.8])
+            margin = .1 * (ymax - ymin)
+            if margin == 0:
+                margin = .1 * max(abs(ymax), 1.)
+            ax.set_ylim(ymin - margin, ymax + margin)
+        ax.set_xlim(wave_min, wave_max)
+        ax.set_ylabel(r"Normalised flux density")
+        ax.legend(title="Sample", fontsize=10, title_fontsize=10, loc="best", frameon=True)
+        ax.grid(True, alpha=.3, linestyle="--")
+
+        # Lower panel: number of contributing spectra
+        all_ncontrib = []
+        for name, counts in ncontrib.items():
+            counts_window = counts[mask]
+            ax_n.plot(wave, counts_window, color=colors[name], lw=1.2, label=name)
+            all_ncontrib.extend(counts_window[np.isfinite(counts_window)])
+        ax_n.set_yscale("log")
+        if len(all_ncontrib) > 0:
+            ymax_n = np.max(all_ncontrib)
+            ax_n.set_ylim(0, ymax_n * 1.1 if ymax_n > 0 else 1)
+        ax_n.set_ylabel(r"$N_{\rm contrib}$")
+        ax_n.set_xlabel(r"Rest-frame wavelength [$\AA$]")
+        ax_n.legend(title="Sample", fontsize=8, title_fontsize=8, loc="best", frameon=True)
+        ax_n.grid(True, alpha=.3, which="both", linestyle="--")
+
+        # Saving the figure
+        filename = (f"composite_{window_name.lower().replace(' ', '-')}.png")
+        fig.savefig(figures_dir / filename, dpi=200, bbox_inches="tight")
+        plt.close(fig)
+    
+    # Returning to the main program
+    return
+
+#
+def build_absorption_stacks() -> None:
+    """"""
+
+    # Cache directory
+    cache_dir = Path(SPECTRA_PLOTS_FOLDER) / "absorption_stacks/cache"
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    cache_file = cache_dir / "h2_median_stacks.npz"
+
+    # Check whether the cache exists
+    if cache_file.exists():
+        print("\n[INFO]Loading cached median stacks...\n")
+        with np.load(cache_file) as cache:
+            rest_grid = cache["rest_grid"]
+            conf_stack_abs = cache["conf_stack_abs"]
+            conf_abs_ncontrib = cache["conf_abs_ncontrib"]
+            conf_stack_em = cache["conf_stack_em"]
+            conf_em_ncontrib = cache["conf_em_ncontrib"]
+            unsu_stack = cache["unsu_stack"]
+            unsu_ncontrib = cache["unsu_ncontrib"]
+            reje_stack = cache["reje_stack"]
+            reje_ncontrib = cache["reje_ncontrib"]
+    # If there are no cached spectra
+    else:
+        print("\n[INFO] Computing median stacks...\n")
+        # Loading the quasar composite spectrum from our search sample
+        comp_dir = Path(COMPOSITE_SPECTRA_BUILT_FOLDER) / "cache"
+        comp_dir.mkdir(parents=True, exist_ok=True)
+        comp_file = comp_dir / "composite_spectra.npz"
+        if comp_file.exists():
+            print("\n[INFO] Loading composite spectrum from cache...\n")
+            with np.load(comp_file) as cache:
+                composite_wave = cache["rest_grid"]
+                composite_flux = cache["sear_stack"]
+        else:
+            print("\n[ERROR] No composite spectrum found for continuum normalization...\n")
+            os._exit(1)
+       
+        # Loading the data
+        AnalysisResults.load_results(verbose=False)
+        data = AnalysisResults._results.copy()
+        conf = data[data[ColNames.CATEGORY].isin([Categories.CONFIRMED])].copy()
+        unsu = data[data[ColNames.CATEGORY].isin([Categories.UNSURE])].copy()
+        reje = data[data[ColNames.CATEGORY].isin([Categories.REJECTED])].copy()
+        
+        # Creating a common rest-frame wavelength grid, with a constant velocity pixel size
+        rest_grid = wl_grid_const_speed(800., 2500., 20.)
+
+        # Extract spectra and absorbers
+        conf_spectra = [load_spectrum_from_filename(spectrum) for spectrum in conf[ColNames.FILENAME]]
+        conf_zabs = conf[ColNames.Z].tolist()
+        conf_zem = conf[ColNames.QSO_Z].tolist()
+        unsu_spectra = [load_spectrum_from_filename(spectrum) for spectrum in unsu[ColNames.FILENAME]]
+        unsu_zabs = unsu[ColNames.Z].tolist()
+        reje_spectra = [load_spectrum_from_filename(spectrum) for spectrum in reje[ColNames.FILENAME]]
+        reje_zabs = reje[ColNames.Z].tolist()
+
+        # Confirmed stack using absorption redshift
+        conf_stack_abs, conf_abs_ncontrib = median_stack(conf_spectra, conf_zabs, rest_grid, composite_wave, composite_flux)
+        # Confirmed stack using emission redshift
+        conf_stack_em, conf_em_ncontrib = median_stack(conf_spectra, conf_zem, rest_grid, composite_wave, composite_flux)
+        # Unsure stack
+        unsu_stack, unsu_ncontrib = median_stack(unsu_spectra, unsu_zabs, rest_grid, composite_wave, composite_flux)
+        # Rejected stack
+        reje_stack, reje_ncontrib = median_stack(reje_spectra, reje_zabs, rest_grid, composite_wave, composite_flux)
+
+        # Save results
+        np.savez_compressed(cache_file, rest_grid=rest_grid, conf_stack_abs=conf_stack_abs, conf_abs_ncontrib=conf_abs_ncontrib, conf_stack_em=conf_stack_em, conf_em_ncontrib=conf_em_ncontrib, unsu_stack=unsu_stack, unsu_ncontrib=unsu_ncontrib, reje_stack=reje_stack, reje_ncontrib=reje_ncontrib)
+        print(f"[INFO] Stacks saved to {cache_file}\n")
+    
+    # Defining the wavelengths windows to plot
+    wavelength_windows = [
+        (1090., 1240.),
+        (1240., 1390.),
+        (1390., 1540.),
+        (1540., 1690.),
+        (1690., 1840.),
+        (1840., 1990.),
+        (1990., 2140.),
+        (2140., 2290.),
+        (2290., 2440.),
+    ]
+    # Metal lines dictionary
+    metal_lines = [
+        ("Si II", 1250.),
+        ("Si II", 1253.),
+        ("Si II", 1259.),
+        ("Si II", 1260.),
+        ("C I", 1277.),
+        ("O I", 1302.),
+        ("Si II", 1304.),
+        ("Ni II", 1317.),
+        ("C I", 1328.),
+        ("C II", 1334.),
+        ("C II*", 1335.7),
+        ("Ni II", 1370.),
+        ("Si IV", 1393.),
+        ("Si IV", 1402.),
+        ("Ni II", 1454.),
+        ("Si II", 1526.),
+        ("C IV", 1548.),
+        ("C IV", 1550.),
+        ("C I", 1560.),
+        ("Fe II", 1608.),
+        ("Fe II", 1611.),
+        ("C I", 1656.),
+        ("Al II", 1670.),
+        ("Ni II", 1709.),
+        ("Ni II", 1741.),
+        ("Ni II", 1751.),
+        ("Si II", 1808.),
+        ("Al III", 1854.),
+        ("Al III", 1862.),
+        ("Zn II / Mg I", 2026.),
+        ("Cr II", 2056.),
+        ("Zn II / Cr II", 2062.),
+        ("Cr II", 2066.),
+        ("Fe II", 2249.),
+        ("Fe II", 2260.),
+        ("Fe II", 2344.),
+        ("Fe II", 2374.),
+        ("Fe II", 2382.),
+    ]
+
+    # Plotting the stacked spectra
+    plt.ioff()
+    print("[INFO] Plotting the median stacked spectra...\n")
+    for stack, category in [(conf_stack_abs, "confirmed_abs"), (conf_stack_em, "confirmed_em"), (unsu_stack, "unsure"), (reje_stack, "rejected")]:
+        fig, axes = plt.subplots(9, 1, figsize=(12, 15), sharex=False)
+        for ax, (wmin, wmax) in zip(axes, wavelength_windows):
+            mask = (rest_grid >= wmin) & (rest_grid <= wmax) & np.isfinite(stack)
+            x, y = rest_grid[mask], stack[mask]
+            ax.plot(x, y, color="black", lw=.8)
+            ax.axhline(y=1., color="gray", ls="--", lw=.8)
+            for label, wavelength in metal_lines:
+                if wmin <= wavelength <= wmax:
+                    yline = np.interp(wavelength, x, y)
+                    ax.vlines(wavelength, ymin=0., ymax=yline-.05, color="tab:blue", lw=.8)
+                    ax.text(wavelength, .02, label, rotation=90, color="tab:blue", fontsize=7, ha="right", va="bottom", transform=ax.get_xaxis_transform())
+            ax.set_xlim(wmin, wmax)
+            ax.set_ylim(max(0, np.nanmin(y) - .15), np.nanmax(y) + .05)
+        axes[-1].set_xlabel(r"Rest-frame wavelength [$\AA$]")
+        fig.supylabel("Normalized median flux density", x=0.02)
+        save_dir = Path(SPECTRA_PLOTS_FOLDER) / "absorption_stacks/figures"
+        save_dir.mkdir(parents=True, exist_ok=True)
+        plt.tight_layout()
+        fig.savefig(save_dir / f"{category}_median_stack.png", dpi=200)
+        plt.close(fig)
+
+    return
+
+#
+def median_stack(spectra : list[SpectrumRecord], abs_redshifts : list[float], rest_grid : np.ndarray, composite_wave : np.ndarray, composite_flux : np.ndarray, norm_window : tuple[float] = (1450.,1500.)) -> tuple[np.ndarray]:
+    """"""
+
+    normalized_spectra = []
+
+    # Interpolate the composite onto the stacking grid
+    composite = np.interp(rest_grid, composite_wave, composite_flux, left=np.nan, right=np.nan)
+
+    # Normalization window
+    norm_mask = ((rest_grid >= norm_window[0]) & (rest_grid <= norm_window[1]) & np.isfinite(composite) & (composite > 0))
+    
+    # Looping over the quasar spectra
+    for spectrum, zabs in zip(spectra, abs_redshifts):
+        # Shift wavelength to absorber rest frame
+        rest_wave = spectrum.wavelength / (1 + zabs)
+        # Interpolate observed flux onto the common grid
+        flux = np.interp(rest_grid, rest_wave, spectrum.flux * (1. + zabs), left=np.nan, right=np.nan)
+        # Mask invalid pixels using inverse variance
+        ivar = np.interp(rest_grid, rest_wave, spectrum.ivar, left=0, right=0)
+        flux[ivar <= 0] = np.nan
+        flux[~np.isfinite(flux)] = np.nan
+        # Divide by the reference composite spectrum
+        normalized = flux / composite
+        # Determine individual normalization factor
+        valid = norm_mask & np.isfinite(normalized)
+        if np.sum(valid) < 10:
+            continue
+        norm_factor = np.nanmedian(normalized[valid])
+        if not np.isfinite(norm_factor) or norm_factor <= 0:
+            continue
+        # Final normalized spectrum
+        normalized /= norm_factor
+        normalized_spectra.append(normalized)
+    
+    # Convert to a 2D array
+    normalized_spectra = np.asarray(normalized_spectra)
+    # Number of contributing spectra at each wavelength
+    ncontrib = np.sum(np.isfinite(normalized_spectra), axis=0)
+    # Median stack
+    stack = np.nanmedian(normalized_spectra, axis=0)
+
+    return stack, ncontrib
+
+# 
+def compute_stacked_spectra(data : pd.DataFrame, output_folder : str) -> tuple[list[tuple[str, np.ndarray, np.ndarray]], np.ndarray]:
+    """"""
+    
+    # Creating the cache directory
+    cache_dir = Path(output_folder) / "cache"
+    cache_dir.mkdir(parents=True, exist_ok=True)
+
+    # Defining the cache file
+    cache_file = cache_dir / "stacked_spectra.npz"
+
+    # Checking whether a cached version already exists
+    if cache_file.exists():
+        print("[INFO] Loading stacked spectra from cache...")
+
+        # Loading cached arrays
+        with np.load(cache_file) as cache:
+            rest_grid = cache["rest_grid"]
+            stacks = [
+                ("Raw", cache["raw_flux"], cache["raw_err"]),
+                ("Inverse variance weighted", cache["ivar_weighted_flux"], cache["ivar_weighted_err"]),
+                ("Mean", cache["mean_flux"], cache["mean_err"]),
+                ("Median", cache["med_flux"], cache["med_err"]),
+            ]
+
+    # If there are no cached version
+    else:
+        print("[INFO] Computing stacked spectra (this may take some time)...")
+
+        # Creating a wavelength grid with a constant velocity step (i.e. constant pixel size in speed (5 km/s))
+        rest_grid = wl_grid_const_speed(800., 2500., 5.)
+
+        # Initializing the lists of the spectra fluxes and inverse variances
+        fluxes = []
+        ivars = []
+
+        # Looping over the table to plot the stacked spectrum
+        for _, row in tqdm(data.iterrows(), total=len(data), desc="Retrieving spectra data for stacking", unit="spectra"):
+
+            # Loading the spectrum
+            spectrum = load_spectrum_from_filename(row[ColNames.FILENAME])
+
+            # Converting the wavelength and flux to rest frame of the absorber
+            wave_rest = spectrum.wavelength / (1 + row[ColNames.Z])
+
+            # Interpolating the spectrum flux and inverse variance to the common grid
+            flux_interp = np.interp(rest_grid, wave_rest, spectrum.flux * (1 + row[ColNames.Z]), left=np.nan, right=np.nan)
+            ivar_interp = np.interp(rest_grid, wave_rest, spectrum.ivar / (1 + row[ColNames.Z])**2, left=0, right=0)
+
+            # Appending the flux  and inverse variance rebinned on the common grid to their respective list
+            fluxes.append(flux_interp)
+            ivars.append(ivar_interp)
+            
+        # Converting the fluxes, inverse variances and continua lists into numpy arrays for easier handling
+        fluxes = np.asarray(fluxes)
+        ivars  = np.asarray(ivars)
+        
+        # Creating useful masks for easier handling
+        valid = np.isfinite(fluxes) & (ivars > 0)
+        n_valid = np.sum(valid, axis=0)
+
+        # Computing the raw stack flux (sum of all the fluxes)
+        raw_flux = np.nansum(np.where(valid, fluxes, np.nan), axis=0)
+        # Computing the raw stack variance
+        vars = np.divide(1., np.where(valid, ivars, np.nan), out=np.zeros_like(ivars), where=valid)
+        raw_var = np.sum(vars, axis=0)
+        # Computing the raw stack error from the variance
+        raw_err = np.sqrt(raw_var)
+
+        # Computing the inverse variance summed stack
+        ivar_sum = np.sum(vars, axis=0)
+        # Computing the inverse variance weighted stacked flux
+        ivar_weighted_flux = np.sum(fluxes * vars, axis=0) / ivar_sum
+        # Computing the inverse variance weighted stacked error
+        ivar_weighted_err = np.sqrt(np.divide(1.0, ivar_sum, out=np.full_like(ivar_sum, np.nan), where=ivar_sum > 0))
+
+        # Computing the mean stack flux (mean of all the fluxes)
+        mean_flux = np.nanmean(fluxes, axis=0)
+        # Computing the mean stack variance
+        mean_var = np.sum(vars, axis=0) / (n_valid**2)
+        # Computing the mean stack error from the variance
+        mean_err = np.sqrt(mean_var)
+
+        # Computing the median stack flux (median of all the fluxes)
+        med_flux = np.nanmedian(fluxes, axis=0)
+        # Computing the median absolute deviation to use as a proxy for the variance
+        mad = np.nanmedian(np.abs(fluxes - med_flux), axis=0)
+        # Computing the median stack error from the variance
+        med_err = 1.4826 * mad / np.sqrt(np.maximum(n_valid, 1))
+
+        # Creating a list of tuple containing the name of the stack, the flux and the error associated for plotting
+        stacks = [
+            ("Raw", raw_flux, raw_err),
+            ("Inverse variance weighted", ivar_weighted_flux, ivar_weighted_err),
+            ("Mean", mean_flux, mean_err),
+            ("Median", med_flux, med_err),
+        ]
+
+        # Saving the results to cache
+        print("[INFO] Saving stacked spectra to cache...")
+
+        np.savez_compressed(
+            cache_file,
+            rest_grid=rest_grid,
+            raw_flux=raw_flux,
+            raw_err=raw_err,
+            ivar_weighted_flux=ivar_weighted_flux,
+            ivar_weighted_err=ivar_weighted_err,
+            mean_flux=mean_flux,
+            mean_err=mean_err,
+            med_flux=med_flux,
+            med_err=med_err,
+        )
+
+    # Retrun the stacked spectra to the calling function
+    return stacks, rest_grid
 
 # Function to create a stacked spectrum of the provided spectra
 def plot_stacked_spectra(data : pd.DataFrame, output_folder : str, profile_name : str) -> None:
@@ -53,77 +597,11 @@ def plot_stacked_spectra(data : pd.DataFrame, output_folder : str, profile_name 
     # Inform user
     print("\n[INFO] Plotting stacked spectrum using different methods...")
 
-    # Retrieving the synthetic profile corresponding to the provided profile name
-    profile = ProfileManager.get(profile_name)
+    # Computing the stacked spectra
+    stacks, rest_grid = compute_stacked_spectra(data, output_folder)
 
-    # Creating a wavelength grid with a constant velocity step (i.e. constant pixel size in speed (5 km/s))
-    rest_grid = wl_grid_const_speed(800., 2500., 5.)
-
-    # Initializing the lists of the spectra fluxes and inverse variances
-    fluxes = []
-    ivars = []
-
-    # Looping over the table to plot the stacked spectrum
-    for _, row in tqdm(data.iterrows(), total=len(data), desc="Retrieving spectra data for stacking", unit="spectra"):
-
-        # Loading the spectrum
-        spectrum = load_spectrum_from_filename(row[ColNames.FILENAME])
-
-        # Converting the wavelength to rest frame of the absorber
-        wave_rest = spectrum.wavelength / (1 + row[ColNames.Z])
-
-        # Interpolating the spectrum flux and inverse variance to the common grid
-        flux_interp = np.interp(rest_grid, wave_rest, spectrum.flux, left=np.nan, right=np.nan)
-        ivar_interp = np.interp(rest_grid, wave_rest, spectrum.ivar, left=0, right=0)
-
-        # Appending the flux  and inverse variance rebinned on the common grid to their respective list
-        fluxes.append(flux_interp)
-        ivars.append(ivar_interp)
-        
-    # Converting the fluxes, inverse variances and continua lists into numpy arrays for easier handling
-    fluxes = np.asarray(fluxes)
-    ivars  = np.asarray(ivars)
-    
-    # Creating useful masks for easier handling
-    valid = np.isfinite(fluxes) & (ivars > 0)
-    n_valid = np.sum(valid, axis=0)
-
-    # Computing the raw stack flux (sum of all the fluxes)
-    raw_flux = np.nansum(np.where(valid, fluxes, np.nan), axis=0)
-    # Computing the raw stack variance
-    vars = np.divide(1., np.where(valid, ivars, np.nan), out=np.zeros_like(ivars), where=valid)
-    raw_var = np.sum(vars, axis=0)
-    # Computing the raw stack error from the variance
-    raw_err = np.sqrt(raw_var)
-
-    # Computing the inverse variance summed stack
-    ivar_sum = np.sum(vars, axis=0)
-    # Computing the inverse variance weighted stacked flux
-    ivar_weighted_flux = np.sum(fluxes * vars, axis=0) / ivar_sum
-    # Computing the inverse variance weighted stacked error
-    ivar_weighted_err = np.sqrt(np.divide(1.0, ivar_sum, out=np.full_like(ivar_sum, np.nan), where=ivar_sum > 0))
-
-    # Computing the mean stack flux (mean of all the fluxes)
-    mean_flux = np.nanmean(fluxes, axis=0)
-    # Computing the mean stack variance
-    mean_var = np.sum(vars, axis=0) / (n_valid**2)
-    # Computing the mean stack error from the variance
-    mean_err = np.sqrt(mean_var)
-
-    # Computing the median stack flux (median of all the fluxes)
-    med_flux = np.nanmedian(fluxes, axis=0)
-    # Computing the median absolute deviation to use as a proxy for the variance
-    mad = np.nanmedian(np.abs(fluxes - med_flux), axis=0)
-    # Computing the median stack error from the variance
-    med_err = 1.4826 * mad / np.sqrt(np.maximum(n_valid, 1))
-
-    # Creating a list of tuple containing the name of the stack, the flux and the error associated for plotting
-    stacks = [
-        ("Raw", raw_flux, raw_err),
-        ("Inverse variance weighted", ivar_weighted_flux, ivar_weighted_err),
-        ("Mean", mean_flux, mean_err),
-        ("Median", med_flux, med_err),
-    ]
+    # Update output folder
+    output_folder += "/figures/"
 
     # Turn off interactive mode to prevent visual artifacts
     plt.ioff()
@@ -134,6 +612,9 @@ def plot_stacked_spectra(data : pd.DataFrame, output_folder : str, profile_name 
 
     # Inform user
     print("\n[INFO] Plotting stacked spectrum...")
+
+    # Retrieving the synthetic profile corresponding to the provided profile name
+    profile = ProfileManager.get(profile_name)
 
     # Looping over the stacks computed for plotting the resulting spectrum, with the corresponding metal lines
     for name, flux, err in tqdm(stacks, total=len(stacks), desc="Plotting stacked spectrum", unit="stacks"):

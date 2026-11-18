@@ -12,15 +12,15 @@ if __name__ == "__main__":
 
     # Defining the pairs of statistics to plot
     plot_pairs = [
-        (ColNames.SNR, ColNames.CORR_PARAM),
-        (ColNames.QSO_Z, ColNames.CORR_PARAM),
-        (ColNames.GRADE, ColNames.CORR_PARAM),
-        (ColNames.CORR_COEFF, ColNames.CORE_TRANS),
+#        (ColNames.SNR, ColNames.CORR_PARAM),
+#        (ColNames.QSO_Z, ColNames.CORR_PARAM),
+#        (ColNames.GRADE, ColNames.CORR_PARAM),
+#        (ColNames.CORR_COEFF, ColNames.CORE_TRANS),
         (ColNames.QSO_Z, ColNames.SNR),
-        (ColNames.QSO_Z, ColNames.CNR),
-        (ColNames.SNR, ColNames.CORE_TRANS),
-        (ColNames.CNR, ColNames.CORE_TRANS),
-        (ColNames.CNR, ColNames.SNR),
+#        (ColNames.QSO_Z, ColNames.CNR),
+#        (ColNames.SNR, ColNames.CORE_TRANS),
+#        (ColNames.CNR, ColNames.CORE_TRANS),
+#        (ColNames.CNR, ColNames.SNR),
     ]
 
     # Defining thresholds dictionary
@@ -38,4 +38,4 @@ if __name__ == "__main__":
     }
 
     # Calling function to plot the statistics of the analysis results
-    plot_statistics(plot_pairs, thresholds, color_col=ColNames.QSO_Z, mode=Modes.ALL)
+    plot_statistics(plot_pairs, thresholds, color_col=ColNames.QSO_Z, mode=Modes.CONFIRMED)

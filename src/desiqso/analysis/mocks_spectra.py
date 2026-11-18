@@ -70,7 +70,8 @@ def create_mock_spectra(profile_to_add : Profile, output_file : str) -> tuple[di
     # Loading the cross-correlation analysis results
     AnalysisResults.load_results(verbose=False)
     # Retrieving the table corresponding to the spectra with high SNR and with low chances of having H₂
-    table = AnalysisResults.results_survey(mode=Modes.ALL, profile_name="best", thresholds_dict={ColNames.SNR : (15, None), ColNames.CORR_PARAM : (None, 0.3)})
+    #table = AnalysisResults.results_survey(mode=Modes.ALL, profile_name="best", thresholds_dict={ColNames.SNR : (15, None), ColNames.CORR_PARAM : (None, 0.3)})
+    table = AnalysisResults.results_survey(mode=Modes.ALL, profile_name="best", thresholds_dict={ColNames.SNR : (15, None)})
     # Selecting only spectra that are not from the "confirmed", "unsure" or "rejected" categories
     table = table[table[ColNames.CATEGORY] == Categories.OTHER]
     # Selecting spectra that are not already in the sample
@@ -106,12 +107,12 @@ def create_mock_spectra(profile_to_add : Profile, output_file : str) -> tuple[di
         # Selecting a random SNR
         snr = float(np.random.randint(3, 10))
         # Computing the noise
-        sigma = 1/snr
-        noise = np.random.normal(0, sigma, len(record.wavelength))
+        sigma = np.abs(record.flux)/snr
+        noise = np.random.normal(0, sigma)
         # Adding the noise to the flux
         record.flux += noise
         # Updating the error
-        record.err = np.full_like(record.wavelength, sigma)
+        record.err = sigma
         # Adding the record to the sample list
         sample_spectra.append(record)
         # Adding the record to the dictionary
@@ -178,10 +179,10 @@ def mock_spectra_statistics(mock_spectra : dict[str, SpectrumRecord], profile_to
     # Defining the data, save path and additionnal labels to plot on the statistics plots
     plot_params = [
         (results,      f"{output_folder}stats/statistics_all/",           "MOCK ANALYSIS : All spectra"),
-        (mock_results, f"{output_folder}stats/statistics_mock/",          "MOCK ANALYSIS : Mock spectra"),
-        (mock_success, f"{output_folder}stats/statistics_mock_valid/",    "MOCK ANALYSIS : Mock spectra (valid)"),
-        (mock_failed,  f"{output_folder}stats/statistics_mock_not_valid/","MOCK ANALYSIS : Mock spectra (not valid)"),
-        (false_mock,   f"{output_folder}stats/statistics_false_mock/",    "MOCK ANALYSIS : False mock spectra"),
+#        (mock_results, f"{output_folder}stats/statistics_mock/",          "MOCK ANALYSIS : Mock spectra"),
+#        (mock_success, f"{output_folder}stats/statistics_mock_valid/",    "MOCK ANALYSIS : Mock spectra (valid)"),
+#        (mock_failed,  f"{output_folder}stats/statistics_mock_not_valid/","MOCK ANALYSIS : Mock spectra (not valid)"),
+#        (false_mock,   f"{output_folder}stats/statistics_false_mock/",    "MOCK ANALYSIS : False mock spectra"),
     ]
 
     # Looping over the plot parameters
@@ -204,14 +205,16 @@ def mock_spectra_statistics(mock_spectra : dict[str, SpectrumRecord], profile_to
     # Loop on the list of valid spectra
     for _, row in tqdm(table.iterrows(), total=len(table), desc="Plotting valid mock spectra", unit="spectra"):
         # Plotting the spectrum using the dedicated function, without showing the plot
-        plot_spectrum(row=row, folderpath="", record=mock_spectra[row[ColNames.FILENAME]], output_folder=f"{output_folder}spectra_mock_valid/")
-    
+        #plot_spectrum(row=row, folderpath="", record=mock_spectra[row[ColNames.FILENAME]], output_folder=f"{output_folder}spectra_mock_valid/")
+        pass
+
     # Selecting maximum 10 random not valid mock spectra with a fixed seed for reproductibility
     table = mock_failed.sample(n=min(5, len(mock_failed)), random_state=42)
     # Loop on the list of valid spectra
     for _, row in tqdm(table.iterrows(), total=len(table), desc="Plotting not valid mock spectra", unit="spectra"):
         # Plotting the spectrum using the dedicated function, without showing the plot
-        plot_spectrum(row=row, folderpath="", record=mock_spectra[row[ColNames.FILENAME]], output_folder=f"{output_folder}spectra_mock_not_valid/")
+        #plot_spectrum(row=row, folderpath="", record=mock_spectra[row[ColNames.FILENAME]], output_folder=f"{output_folder}spectra_mock_not_valid/")
+        pass
 
     # Returning to the main function
     return
@@ -255,7 +258,7 @@ def sample_completeness_analysis(mock_spectra : dict[str, SpectrumRecord],  outp
     # Retrieve the mock spectra analysis results
     results = AnalysisResults._results.copy()
     # Mask to select only the spectra in which there is H₂ to find
-    mask = (results[ColNames.FILENAME].isin(mock_spectra.keys())) | (results[ColNames.CATEGORY] == Categories.CONFIRMED)
+    mask = (results[ColNames.FILENAME].isin(mock_spectra.keys()))
     # Table containing the results for the spectra in which there is H₂ to find
     results_true = results[mask].copy()
     # Table containing the results for the spectra in which there is no H₂ to find
@@ -313,9 +316,9 @@ def sample_completeness_analysis(mock_spectra : dict[str, SpectrumRecord],  outp
         ax.plot(thresholds, false_detections, color='red', label=rf"False detection rate ($FR$)")
         # Displaying the number of spectra used
         ax.text(0.05, 0.10, rf"N$_{{H_2}}$ = {len(results_true)}"+"\n"+rf"N$_{{~H_2}}$ = {len(results_false)}", transform=ax.transAxes, fontsize=12, va='top')
-        # Finding the best threshold, corresponding to the first threshold value for which the false detection rate is inferior to 1%
-        best_threshold = thresholds[np.argmax(false_detections < 1)]
-        plt.axvline(best_threshold, color='red', linestyle='--', linewidth=1.5, label=rf"Best threshold: {best_threshold:.2f}, $C=${completenesses[np.argmax(false_detections < 1)]:.2f}%, $P=${purities[np.argmax(false_detections < 1)]:.2f}%, $FR=${false_detections[np.argmax(false_detections < 1)]:.2f}%")
+        # Finding the best threshold, corresponding to the first threshold value for which the false detection rate is inferior to 0.5%
+        best_threshold = thresholds[np.argmax(false_detections < 0.5)]
+        plt.axvline(best_threshold, color='red', linestyle='--', linewidth=1.5, label=rf"Best threshold: {best_threshold:.2f}, $C=${completenesses[np.argmax(false_detections < 0.5)]:.2f}%, $P=${purities[np.argmax(false_detections < 0.5)]:.2f}%, $FR=${false_detections[np.argmax(false_detections < 0.5)]:.2f}%")
         # Displaying the current threshold and the associated completeness
         if column == ColNames.CORR_PARAM:
             plt.axvline(CORRELATION_PARAM_THRESHOLD, color="k", linestyle=":", linewidth=1.5, label=f"Current threshold: {CORRELATION_PARAM_THRESHOLD:.2f}, $C=${completenesses[np.argmin(np.abs(thresholds - CORRELATION_PARAM_THRESHOLD))]:.2f}%, $P=${purities[np.argmin(np.abs(thresholds - CORRELATION_PARAM_THRESHOLD))]:.2f}%, $FR=${false_detections[np.argmin(np.abs(thresholds - CORRELATION_PARAM_THRESHOLD))]:.2f}%")
@@ -388,6 +391,8 @@ def mock_analysis(profile_to_add : Profile, profile_to_fit : Profile) -> None:
             mock_spectra = pickle.load(file)
         # Inform user
         print(f"[INFO] {len(mock_spectra)} mock spectra loaded successfully!")
+
+    os._exit(1)
 
     # ====================
     # Results analysis

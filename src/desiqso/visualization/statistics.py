@@ -10,10 +10,14 @@ It currently contains the following functions:
 
 # Importing necessary libraries
 from astropy.convolution import (convolve, Box1DKernel,)
+from collections.abc import Sequence
+from matplotlib.axes import Axes
+from matplotlib.colors import is_color_like
 import matplotlib.colors as mcolors
 import matplotlib.cm as cm
 from matplotlib.lines import Line2D
 import matplotlib.pyplot as plt
+from matplotlib.typing import ColorType
 import numpy as np
 import os
 import pandas as pd
@@ -35,9 +39,9 @@ from src.desiqso.utils.helpers import normalize
 # Global variable to store the sizes of the plots
 plot_sizes = {
     ColNames.CORR_PROB  : [0, 0], 
-    ColNames.CORR_COEFF : [-0.15, 1.05], 
+    ColNames.CORR_COEFF : [-0.05, 0.9], 
     ColNames.CORR_PARAM : [-0.05, 1.05], 
-    ColNames.CORE_TRANS : [-0.95, 0.95],
+    ColNames.CORE_TRANS : [-0.60, 0.80],
     ColNames.Z          : [2.5, 6.0], 
     ColNames.QSO_Z      : [2.5, 6.0], 
     ColNames.SNR        : [0, 50],
@@ -74,8 +78,6 @@ edgecolors = {
     Categories.REJECTED  : "none",
     Categories.OTHER     : "none"
 }
-
-
 
 # Function to plot the correlation coefficients as a function of redshift for a given spectrum
 def plot_correlation_vs_redshift(z_values : np.ndarray, correlation_coefficients : np.ndarray, core_transmissions : np.ndarray, core_transmission_levels : list, filename : str, profile : Profile, redshift : float, delta_z : float, SNR : float, show : bool = False, save : bool = True) -> None:
@@ -400,7 +402,7 @@ def plot_distribution(plot_pairs : list[tuple[str,str]], thresholds : dict[str, 
         # ==========
 
         # Plotting the contours only in "scatter" mode
-        if PLOT_TYPE == "scatter":
+        if PLOT_TYPE == "scatter" and category_col != "Mock Flag":
             # Calling the function plotting the contours
             plot_distribution_with_contours(x_data, y_data, ax=ax)
         
@@ -415,6 +417,7 @@ def plot_distribution(plot_pairs : list[tuple[str,str]], thresholds : dict[str, 
             else:
                 # Calling the dedicated function
                 plot_standard_bin(x_data, y_data, ax=ax)
+
         # If the plot mode is set to "scatter"
         else:
             # Calling the function to plot the scatter
@@ -450,8 +453,12 @@ def plot_distribution(plot_pairs : list[tuple[str,str]], thresholds : dict[str, 
 
         # Plot title and axis legend
         plt.title(title)
-        plt.xlabel(x_key)
-        plt.ylabel(y_key)
+        if x_key == ColNames.CORR_COEFF and y_key == ColNames.CORE_TRANS:
+            plt.xlabel(r"$\rho$")
+            plt.ylabel(r"$\Delta_{core}$")
+        else:
+            plt.xlabel(x_key)
+            plt.ylabel(y_key)
         # Adding a grid to the plot
         plt.grid(True, alpha=.5)
         # Plotting the legend only in "scatter" mode
@@ -628,9 +635,9 @@ def plot_scatter(data : pd.DataFrame, x_key : str, y_key : str, ax : plt.Axes, c
     categories = [Categories.OTHER, Categories.REJECTED, Categories.UNSURE, Categories.CONFIRMED]
 
     # Dictionnary for the colormap values
-    colormap_values = {ColNames.GRADE : [0.0, 6.0], ColNames.QSO_Z : [2.5, 6.0], ColNames.SNR : [1.5, 15.0], ColNames.CNR : [0.5, 15.0]}
+    colormap_values = {ColNames.GRADE : [0.0, 6.0], ColNames.QSO_Z : [2.6, 6.0], ColNames.SNR : [1.5, 15.0], ColNames.CNR : [0.5, 15.0]}
     colormap_palettes = {ColNames.GRADE : "viridis", ColNames.QSO_Z : "rainbow", ColNames.SNR : "rainbow", ColNames.CNR : "rainbow"}
-    colormap_ticks = {ColNames.GRADE : [0, 1, 2, 3, 4, 5, 6], ColNames.QSO_Z : [2.5, 3.0, 3.5, 4.0, 4.5, 5.0, 5.5, 6.0], ColNames.SNR : [1.5, 3.0, 4.5, 6.0, 7.5, 9.0, 10.5, 12.0, 15.0], ColNames.CNR : [0.5, 1.5, 3.0, 4.5, 6.0, 7.5, 9.0, 10.5, 12.0, 15.0]}
+    colormap_ticks = {ColNames.GRADE : [0, 1, 2, 3, 4, 5, 6], ColNames.QSO_Z : [2.6, 3.0, 3.5, 4.0, 4.5, 5.0, 5.5, 6.0], ColNames.SNR : [1.5, 3.0, 4.5, 6.0, 7.5, 9.0, 10.5, 12.0, 15.0], ColNames.CNR : [0.5, 1.5, 3.0, 4.5, 6.0, 7.5, 9.0, 10.5, 12.0, 15.0]}
 
     # Setting the normalization for the colorbar based on color column chosen
     if color_col == ColNames.QSO_Z:
@@ -659,11 +666,15 @@ def plot_scatter(data : pd.DataFrame, x_key : str, y_key : str, ax : plt.Axes, c
         real_group = data[~data["Mock Flag"]].copy()
         # Scatter plot for the "Real" category
         plt.scatter(real_group[x_key], real_group[y_key], c=real_group[color_col], cmap=colormap_palettes[color_col], norm=norm, marker="x", s=50, alpha=0.5, edgecolors="none", linewidths=1.,)
+        # Plotting 2D contours for the "Real" category
+        plot_kde_contour(plt.gca(), real_group[x_key].to_numpy(), real_group[y_key].to_numpy(), probabilities=[0.393, 0.865, 0.989], color=["blue", "green", "red"])
         # Retrieving the data table for the "Mock" category
         mock_group = data[data["Mock Flag"]].copy()
         # Scatter plot for the "Mock" category
         plt.scatter(mock_group[x_key], mock_group[y_key], c=mock_group[color_col], cmap=colormap_palettes[color_col], norm=norm, marker="o", s=80, alpha=0.8, edgecolors="black", linewidths=1.,)
-    
+        # Plotting 2D contours for the "Mock" category
+        plot_kde_contour(plt.gca(), mock_group[x_key].to_numpy(), mock_group[y_key].to_numpy(), probabilities=[0.393, 0.865, 0.989], color=["blue", "green", "red"])
+
     # If the keys are the correlation coefficient and the core transmission
     if x_key == ColNames.CORR_COEFF and y_key == ColNames.CORE_TRANS:
         # Creating an array of correlation coefficients
@@ -672,6 +683,17 @@ def plot_scatter(data : pd.DataFrame, x_key : str, y_key : str, ax : plt.Axes, c
         core_trans = 1 - (CORRELATION_PARAM_THRESHOLD / corr_coeffs)
         # Plotting the correlation parameter threshold
         ax.plot(corr_coeffs, core_trans, color="black", linestyle="--", linewidth=2)
+        # Position the label along the curve
+        x_label = 0.29
+        y_label = 1 - CORRELATION_PARAM_THRESHOLD / x_label
+        # Calculate the local slope
+        slope = CORRELATION_PARAM_THRESHOLD / x_label**2
+        # Convert the slope to an angle in screen coordinates
+        p1 = ax.transData.transform((x_label, y_label))
+        p2 = ax.transData.transform((x_label + 0.01, y_label + slope * 0.01))
+        angle = np.degrees(np.arctan2(p2[1] - p1[1], p2[0] - p1[0]))
+        # Show the label
+        ax.text(x_label, y_label, r"$C=0.43$", rotation=angle+5, rotation_mode="anchor", ha="center", va="bottom", fontsize=10, color="black")
 
     # Creating the colorbar and initializing it
     sm = cm.ScalarMappable(cmap=colormap_palettes[color_col], norm=norm)
@@ -683,6 +705,99 @@ def plot_scatter(data : pd.DataFrame, x_key : str, y_key : str, ax : plt.Axes, c
     # Setting the colorbar ticks
     cbar.set_ticks(colormap_ticks[color_col])
     cbar.set_ticklabels([str(t) for t in colormap_ticks[color_col]])
+
+def plot_kde_contour(ax: Axes, x: np.ndarray, y: np.ndarray, probabilities: float | Sequence[float] = 0.9545, gridsize: int = 200, color: ColorType | Sequence[ColorType] = "black", linewidth: float = 1.5,) -> None:
+    """
+    Plot 2D KDE contours enclosing specified probability levels.
+
+    Parameters
+    ----------
+    ax : matplotlib.axes.Axes
+        Axes on which to draw the contours.
+    x, y : numpy.ndarray
+        Coordinates of the data points.
+    probabilities : float or sequence of float, default=0.9545
+        Probability levels enclosed by the contours, between 0 and 1.
+        For example, 0.6827 and 0.9545 correspond approximately to
+        the 1-sigma and 2-sigma levels of a bivariate Gaussian.
+    gridsize : int, default=200
+        Number of grid points along each axis.
+    color : matplotlib color or sequence of matplotlib colors, default="black"
+        Color of each contour. If a sequence is provided, it must have
+        the same length as `probabilities`.
+    linewidth : float, default=1.5
+        Contour line width.
+
+    Returns
+    -------
+    None
+    """
+
+    # Convert probabilities and colors to lists
+    if np.isscalar(probabilities):
+        probabilities = [float(probabilities)]
+    else:
+        probabilities = list(probabilities)
+
+    if isinstance(color, str) or is_color_like(color):
+        colors = [color] * len(probabilities)
+    else:
+        colors = list(color)
+
+    if len(colors) != len(probabilities):
+        raise ValueError("`color` must be a single color or have the same length as `probabilities`.")
+
+    if any(not 0 < p < 1 for p in probabilities):
+        raise ValueError("All probabilities must be strictly between 0 and 1.")
+
+    if gridsize < 2:
+        raise ValueError("`gridsize` must be at least 2.")
+
+    # Remove invalid values
+    x = np.asarray(x, dtype=float)
+    y = np.asarray(y, dtype=float)
+
+    if x.shape != y.shape:
+        raise ValueError("`x` and `y` must have the same shape.")
+
+    mask = np.isfinite(x) & np.isfinite(y)
+    x = x[mask]
+    y = y[mask]
+
+    if x.size < 3:
+        raise ValueError("At least three valid data points are required.")
+
+    # Estimate the 2D probability density
+    kde = gaussian_kde(np.vstack([x, y]))
+
+    # Evaluate the KDE on a regular grid
+    x_grid = np.linspace(x.min(), x.max(), gridsize)
+    y_grid = np.linspace(y.min(), y.max(), gridsize)
+    X, Y = np.meshgrid(x_grid, y_grid)
+
+    Z = kde(np.vstack([X.ravel(), Y.ravel()])).reshape(X.shape)
+
+    # Sort grid densities from highest to lowest
+    z_sorted = np.sort(Z.ravel())[::-1]
+    cumulative_probability = np.cumsum(z_sorted)
+    cumulative_probability /= cumulative_probability[-1]
+
+    # Find the density threshold for each probability level
+    thresholds = []
+
+    for probability in probabilities:
+        threshold_index = np.searchsorted(cumulative_probability, probability)
+        threshold_index = min(threshold_index, len(z_sorted) - 1)
+        thresholds.append(z_sorted[threshold_index])
+
+    # Matplotlib expects contour levels to be strictly increasing
+    contour_data = sorted(zip(thresholds, colors),key=lambda item: item[0],)
+
+    levels, contour_colors = zip(*contour_data)
+
+    ax.contour(X, Y, Z, levels=levels, colors=contour_colors, linewidths=linewidth,)
+
+    return
 
 # Entry point for `plot-statistics` command
 def plot_statistics(plot_pairs : list[tuple[str, str]], thresholds : dict[str, tuple[float]], color_col : str = ColNames.GRADE, mode : str = Modes.ALL) -> None:

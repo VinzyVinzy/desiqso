@@ -12,19 +12,21 @@ from src.desiqso.config import SPECTRA_DATA_FOLDER
 from src.desiqso.models.spectrum import SpectrumRecord
     
 # Function to load a spectrum as a `SpectrumRecord` instance from its filename
-def load_spectrum_from_filename(filename : str) -> SpectrumRecord:
+def load_spectrum_from_filename(filename : str, folder : str = SPECTRA_DATA_FOLDER) -> SpectrumRecord:
     """
     Load a spectrum as a `SpectrumRecord` instance from its filename.
 
     :param filename: The filename of the spectrum to load.
     :type filename: `str`
+    :param folder: The folder where the spectrum file is located.
+    :type folder: `str`
 
     :return: A `SpectrumRecord` instance representing the loaded spectrum.
     :rtype: `SpectrumRecord`
     """
 
     # Load the spectrum data from the current file using `astropy.io.fits`
-    with fits.open(os.path.join(SPECTRA_DATA_FOLDER, filename), memmap=False) as hdul:
+    with fits.open(os.path.join(folder, filename), memmap=False) as hdul:
         # Convert the loaded spectrum data into a python object to easily manipulate it for the 
         # spectra analysis and returns it
         return SpectrumRecord.from_fits(hdul)

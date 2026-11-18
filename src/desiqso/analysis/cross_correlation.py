@@ -150,11 +150,11 @@ def select_spectra_for_analysis(mode:str = Modes.ALL) -> list :
         # Define data groups using preliminary analysis
         spectra_files   = set(AnalysisResults._preliminary_results[f"{mode}_candidates"][ColNames.FILENAME])
     
-    elif mode == Modes.PRELIMINARY:
+#    elif mode == Modes.PRELIMINARY:
         # Load preliminary analysis results
-        AnalysisResults.load_preliminary_results()
+#        AnalysisResults.load_preliminary_results()
         # Define data groups using preliminary analysis
-        spectra_files = set(AnalysisResults._preliminary_results["confirmed_candidates"][ColNames.FILENAME]) | set(AnalysisResults._preliminary_results["unsure_candidates"][ColNames.FILENAME]) | set(AnalysisResults._preliminary_results["rejected_candidates"][ColNames.FILENAME])
+#        spectra_files = set(AnalysisResults._preliminary_results["confirmed_candidates"][ColNames.FILENAME]) | set(AnalysisResults._preliminary_results["unsure_candidates"][ColNames.FILENAME]) | set(AnalysisResults._preliminary_results["rejected_candidates"][ColNames.FILENAME])
 
     elif mode == Modes.SAMPLE:
         # Load preliminary analysis results

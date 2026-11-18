@@ -717,6 +717,25 @@ graph = ["objgraph (>=1.7.2)"]
 profile = ["gprof2dot (>=2022.7.29)"]
 
 [[package]]
+name = "dust-extinction"
+version = "1.7"
+description = "Interstellar Dust Extinction Models"
+optional = false
+python-versions = ">=3.10"
+groups = ["main"]
+files = [
+    {file = "dust_extinction-1.7.tar.gz", hash = "sha256:c421eafc44c622e82e9a122ed444c01f0909434c7462b04715e180723aa81064"},
+]
+
+[package.dependencies]
+astropy = "*"
+scipy = "*"
+
+[package.extras]
+docs = ["graphviz", "matplotlib", "sphinx", "sphinx-automodapi"]
+test = ["matplotlib", "pytest", "pytest-cov", "pytest-doctestplus"]
+
+[[package]]
 name = "fonttools"
 version = "4.63.0"
 description = "Tools to manipulate font files"
@@ -1621,7 +1640,7 @@ description = "C parser in Python"
 optional = false
 python-versions = ">=3.10"
 groups = ["main"]
-markers = "sys_platform == \"linux\" and implementation_name != \"PyPy\" and platform_python_implementation != \"PyPy\""
+markers = "sys_platform == \"linux\" and platform_python_implementation != \"PyPy\" and implementation_name != \"PyPy\""
 files = [
     {file = "pycparser-3.0-py3-none-any.whl", hash = "sha256:b727414169a36b7d524c1c3e31839a521725078d7b2ff038656844266160a992"},
     {file = "pycparser-3.0.tar.gz", hash = "sha256:600f49d217304a5902ac3c37e1281c9fe94e4d0489de643a9504c5cdfdfc6b29"},
@@ -2043,6 +2062,28 @@ spectres = "*"
 specutils = ">=1.13.0,<3.0"
 
 [[package]]
+name = "speclite"
+version = "1.0.0"
+description = "Lightweight utilities for working with spectroscopic data."
+optional = false
+python-versions = ">=3.10"
+groups = ["main"]
+files = [
+    {file = "speclite-1.0.0-py3-none-any.whl", hash = "sha256:4bc8cb7f718b347e0ce566cb5ed341684c8efebe4a77f2a49aabe8ee085465d7"},
+    {file = "speclite-1.0.0.tar.gz", hash = "sha256:51cdff676004e5671cb4696e9e056f9b83505e8ebcf91ae474659015fc730d24"},
+]
+
+[package.dependencies]
+astropy = "*"
+matplotlib = "*"
+pyyaml = "*"
+scipy = "*"
+
+[package.extras]
+docs = ["sphinx-astropy"]
+test = ["pytest-astropy", "pytest-mock", "tox"]
+
+[[package]]
 name = "spectres"
 version = "2.2.2"
 description = "Simple spectral resampling"
@@ -2202,4 +2243,4 @@ files = [
 [metadata]
 lock-version = "2.1"
 python-versions = ">=3.12"
-content-hash = "2179576f11e6e617c691124f524265b2973c4ea07c8cca793d9e6a2a9120f667"
+content-hash = "72d0c34ffd5ff65bbc2aa5bd543039cb7d32a526dcab38e3f15135c9fdd9e7d7"

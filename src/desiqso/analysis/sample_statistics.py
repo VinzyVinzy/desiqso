@@ -83,7 +83,7 @@ def plot_sample_statistics() -> None:
     # Retrieving the tables for each category of spectra
     low_snr_table = AnalysisResults._low_snr.copy()
     failed_table  = AnalysisResults._failed.copy()
-    # Retrieving the tables for the successful, valid, confirmed 
+    # Retrieving the tables for each case
     successful_table = AnalysisResults.results_survey(Modes.ALL, "best", {})
     valid_table      = AnalysisResults.results_survey(Modes.VALID, "best", {})
     confirmed_table  = AnalysisResults.results_survey(Modes.CONFIRMED, "best", {})
@@ -93,7 +93,11 @@ def plot_sample_statistics() -> None:
     candidates_table = AnalysisResults.results_survey(Modes.CANDIDATES, "best", {})
     parent_table     = AnalysisResults.results_survey(Modes.ALL, "best", {ColNames.SNR : (3.0, None), ColNames.QSO_Z : (2.6, None)})
     visual_table     = AnalysisResults.results_survey(Modes.VISUAL, "best", {})
-
+    
+    tables = [AnalysisResults._results, failed_table, low_snr_table]
+    complete_table = pd.concat([df[[ColNames.FILENAME, ColNames.QSO_Z]] for df in tables], ignore_index=True)
+    complete_table = complete_table.drop_duplicates(subset=ColNames.FILENAME)
+    complete_table  = complete_table[complete_table[ColNames.QSO_Z] >= 2.6]
 
     # Defining the dictionary of the tables to plot for each category of spectra
     table_dict = {
@@ -113,6 +117,7 @@ def plot_sample_statistics() -> None:
         "Candidates VS Rejected"     : visual_table,        # Plotting all the spectra and color coding for the rejected candidates vs H2 candidates spectra
         "Visual Categories"          : visual_table,        # Plotting all the spectra that were visually inspected and color coding for the visual inspection categories
         "Detected VS Parent Sample"  : parent_table,        # Plotting all the spectra and color coding for the detected vs H2 candidates spectra and color coding for the visual inspection categories
+        "Complete"                   : complete_table,      # 
     }
 
     # Defining the dictionary of the columns to plot for each category of spectra
@@ -133,6 +138,7 @@ def plot_sample_statistics() -> None:
         "Candidates VS Rejected"     : [ColNames.SNR, ColNames.CNR, ColNames.QSO_Z, ColNames.Z, ColNames.RA, ColNames.DEC, ColNames.CORR_COEFF, ColNames.CORR_PARAM, ColNames.CORE_TRANS, ColNames.GRADE, ColNames.REL_SPEED,],
         "Visual Categories"          : [ColNames.SNR, ColNames.CNR, ColNames.QSO_Z, ColNames.Z, ColNames.RA, ColNames.DEC, ColNames.CORR_COEFF, ColNames.CORR_PARAM, ColNames.CORE_TRANS, ColNames.GRADE, ColNames.REL_SPEED,],
         "Detected VS Parent Sample"  : [ColNames.SNR, ColNames.CNR, ColNames.QSO_Z, ColNames.Z, ColNames.RA, ColNames.DEC, ColNames.CORR_COEFF, ColNames.CORR_PARAM, ColNames.CORE_TRANS, ColNames.GRADE, ColNames.REL_SPEED,],
+        "Complete"                   : [                            ColNames.QSO_Z,]  
     }
 
     # ================================
@@ -140,7 +146,7 @@ def plot_sample_statistics() -> None:
     # ================================
 
     # Dictionnary of the tables selected for the plots
-    selected_dict = {"Detected VS Parent Sample" : table_dict["Detected VS Parent Sample"]}
+    selected_dict = {"Complete" : table_dict["Complete"]}
 
     # Looping over the categories of spectra and columns to plot and plotting the histogram for each category and column
     for key, table in tqdm(selected_dict.items(), desc="Plotting sample statistics", unit="category"):
@@ -179,6 +185,11 @@ def plot_sample_statistics() -> None:
                     # Plotting the histogram with the associated function
                     plot_sample_statistics_detected_vs_parent(table, col, ax)
 
+                # 
+                case "Complete":
+                    #
+                    plot_sample_statistics_complete(table, parent_table, col, ax)
+
                 # For all the other categories
                 case _:
                     # Plotting the histogram with the associated function
@@ -186,7 +197,7 @@ def plot_sample_statistics() -> None:
             
             # Setting the labels and title of the plot
             ax.set_xlabel(col)
-            if key not in ["Candidates VS Parent Sample", "Detected VS Parent Sample"]:
+            if key not in ["Candidates VS Parent Sample", "Detected VS Parent Sample", "Complete"]:
                 plt.ylabel("Percentage of total spectra")
             plt.title(f"Distribution of {col} for {key} spectra")
 
@@ -194,7 +205,7 @@ def plot_sample_statistics() -> None:
             plt.xlim(bins[col][0], bins[col][-1])
 
             # Setting the y-axis to display the percentage instead of the fraction
-            if key not in ["Candidates VS Parent Sample", "Detected VS Parent Sample"]:
+            if key not in ["Candidates VS Parent Sample", "Detected VS Parent Sample", "Complete"]:
                 ax.yaxis.set_major_formatter(PercentFormatter(xmax=1))
 
             # Adding a vertical line to indicate the threshold for the correlation parameter if the column is the correlation parameter
@@ -420,6 +431,34 @@ def plot_sample_statistics_detected_vs_parent(table: pd.DataFrame, col: str, ax:
     ax.text(0.85, y_pos_dict[Categories.REJECTED], rf"N$_{{rejected}}$ = {len(table[table[ColNames.CATEGORY] == Categories.REJECTED])}", transform=ax.transAxes, fontsize=12, va='top')
     # Displaying the number of spectra used for the "unsure" category and column
     ax.text(0.85, y_pos_dict[Categories.UNSURE], rf"N$_{{unsure}}$ = {len(table[table[ColNames.CATEGORY] == Categories.UNSURE])}", transform=ax.transAxes, fontsize=12, va='top')
+
+    # Adding the legend
+    ax.legend(title=ColNames.CATEGORY, loc="upper left")
+
+    # Setting the y-axis labels for both axes
+    ax.set_ylabel("Stacked number of spectra")
+    
+    # Setting the y-axis scales to log for both axes to better visualize the distribution
+    ax.set_yscale("log")
+
+    # Returning to the main function
+    return
+
+#
+def plot_sample_statistics_complete(parent_table: pd.DataFrame, search_table: pd.DataFrame, col: str, ax: plt.Axes) -> None:
+    """"""
+    
+    # Extract data
+    data = [search_table[col], parent_table[col]]
+    labels = ["Search Sample", "Parent Sample"]
+    color_list = ["green", "blue"]
+
+    # Plotting the stacked histogram for the "candidate" category and column with the associated color and label, using the weights to plot the fraction of spectra in each bin instead of the count
+    ax.hist(data, bins=bins[col], stacked=True, histtype="stepfilled", edgecolor="black", facecolor=color_list, alpha=0.7, linewidth=1.2, label=labels)
+    # Displaying the number of spectra used for the "parent sample" category and column
+    ax.text(0.85, 0.95, rf"N$_{{search}}$ = {len(search_table)}", transform=ax.transAxes, fontsize=12, va='top')
+    # Displaying the number of spectra used for the "confirmed" category and column
+    ax.text(0.85, 0.9, rf"N$_{{parent}}$ = {len(parent_table)}", transform=ax.transAxes, fontsize=12, va='top')
 
     # Adding the legend
     ax.legend(title=ColNames.CATEGORY, loc="upper left")

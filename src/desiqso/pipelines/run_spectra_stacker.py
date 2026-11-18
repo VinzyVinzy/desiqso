@@ -16,12 +16,12 @@ if __name__ == "__main__":
         ColNames.CORR_COEFF :   (None, None),
         ColNames.CORR_PARAM :   (None, None),
         ColNames.Z          :   (None, None),
-        ColNames.QSO_Z      :   (None, None),
-        ColNames.SNR        :   (None, None),
+        ColNames.QSO_Z      :   (2.6, None),
+        ColNames.SNR        :   (3.0, None),
         ColNames.CNR        :   (None, None),
         ColNames.GRADE      :   (None, None),
         ColNames.REL_SPEED  :   (None, None),
     }
 
     # Calling function to plot all spectra
-    spectra_stacker(mode=Modes.CONFIRMED, thresholds_dict=thresholds)
+    spectra_stacker(mode=Modes.OTHER, thresholds_dict=thresholds)

@@ -68,13 +68,14 @@ def create_mock_spectra_sample(profile_to_add : Profile, folder : str) -> tuple[
     # Loading the cross-correlation analysis results
     AnalysisResults.reload(verbose=False)
     # Retrieving the table corresponding to the spectra with high SNR and with low chances of having H₂
-    table = AnalysisResults.results_survey(mode=Modes.ALL, profile_name="best", thresholds_dict={ColNames.SNR : (15, None), ColNames.QSO_Z : (REDSHIFT_RANGE[0], None)})
+    table = AnalysisResults.results_survey(mode=Modes.ALL, profile_name="best", thresholds_dict={ColNames.SNR : (15.0, None), ColNames.QSO_Z : (REDSHIFT_RANGE[0], None)})
     # Selecting only spectra that are not from the "confirmed" or "unsure" categories
-    table = table[table[ColNames.CATEGORY].isin([Categories.OTHER, Categories.REJECTED])]
+#    table = table[table[ColNames.CATEGORY].isin([Categories.OTHER, Categories.REJECTED])]
     # List of the filenames of the spectra selected
     filenames = table[ColNames.FILENAME].tolist()
     # List of 1000 randomly selected filenames to add the synthetic profile
-    mock_spectra_list = np.random.choice(filenames, size=1000, replace=False).tolist()
+    mock_spectra_list = table[ColNames.FILENAME].sample(n=1000, replace=False, random_state=42).to_list()
+    #mock_spectra_list = np.random.choice(filenames, size=1000, replace=False).tolist()
     # Create complete synthetic profile to add to the mock spectra
     profile_to_add = profile_to_add.get_complete_profile()
 
@@ -87,8 +88,14 @@ def create_mock_spectra_sample(profile_to_add : Profile, folder : str) -> tuple[
     # Initialize dictionary containing the filenames and corresponding records of the real spectra
     true_mock_spectra = {}
 
+    # Retrieving the table corresponding to the parent sample
+    copy = AnalysisResults.results_survey(thresholds_dict={ColNames.SNR : (3.0, None), ColNames.QSO_Z : (REDSHIFT_RANGE[0], None)})
+
+    # 
+    snr_values = copy[ColNames.SNR].sample(n=len(filenames), random_state=42).to_list()
+
     # Looping on the filenames
-    for filename in tqdm(filenames, desc="Creating mock spectra...", unit="spectra"):
+    for i, filename in enumerate(tqdm(filenames, desc="Creating mock spectra...", unit="spectra")):
 
         # Opening the `.fits` file corresponding as a `SpectrumRecord` instance
         record = load_spectrum_from_filename(filename)
@@ -110,10 +117,12 @@ def create_mock_spectra_sample(profile_to_add : Profile, folder : str) -> tuple[
             record.flux *= continuum
             
         # Selecting a random SNR
-        snr = random.choice(AnalysisResults._results[ColNames.SNR])
+        snr = snr_values[i]
         # If the target SNR is greater than the current SNR, continue
         if snr > record.snr:
             mock_spectra.append(record)
+            if filename in mock_spectra_list:
+                true_mock_spectra[filename] = record
             continue
         # Computing the noise
         sigma = np.abs(record.flux)/snr
@@ -152,19 +161,15 @@ def create_mock_spectra_sample(profile_to_add : Profile, folder : str) -> tuple[
     plt.ylabel("Percentage of total spectra")
     plt.title("Distribution of SNR for both samples")
     # Setting the limits of the plot
-    plt.xlim(0, 20)
+    plt.xlim(3, 20)
     # Converting the records properties to a DataFrame
     sample_data = pd.DataFrame({ColNames.SNR : [record.snr for record in mock_spectra], ColNames.Z : [record.redshift for record in mock_spectra]})
     # Selecting the part of the table with non-NaN values for the column to plot
     sample_data_to_plot = sample_data.dropna(subset=[ColNames.SNR, ColNames.Z])
-    sample_data_to_plot[ColNames.SNR].hist(bins=np.arange(0, 20.25, 0.25), weights=compute_column_weights(sample_data_to_plot, ColNames.SNR), ax=ax, edgecolor='black', label="Mock spectra sample", histtype='step', linewidth=2)
-    # Displaying the number of spectra used
-    ax.text(0.90, 0.95,f"N = {len(sample_data_to_plot)}", transform=ax.transAxes, fontsize=12, va='top')
+    sample_data_to_plot[ColNames.SNR].hist(bins=np.arange(3, 20.25, 0.25), weights=compute_column_weights(sample_data_to_plot, ColNames.SNR), ax=ax, edgecolor='black', label=rf"Mock spectra sample ($N={len(sample_data_to_plot)}$)", histtype='step', linewidth=2)
     # Selecting the part of the table with non-NaN values for the column to plot
-    data_to_plot = AnalysisResults._results.copy().dropna(subset=[ColNames.SNR, ColNames.Z])
-    data_to_plot[ColNames.SNR].hist(bins=np.arange(0, 20.25, 0.25), weights=compute_column_weights(data_to_plot, ColNames.SNR), ax=ax, edgecolor='red', label="DESI sample", histtype='step', linewidth=2)
-    # Displaying the number of spectra used
-    ax.text(0.90, 0.90,f"N = {len(data_to_plot)}", transform=ax.transAxes, fontsize=12, va='top')
+    data_to_plot = copy.dropna(subset=[ColNames.SNR, ColNames.QSO_Z])
+    data_to_plot[ColNames.SNR].hist(bins=np.arange(3, 20.25, 0.25), weights=compute_column_weights(data_to_plot, ColNames.SNR), ax=ax, edgecolor='red', label=rf"Search sample ($N={len(data_to_plot)}$)", histtype='step', linewidth=2)
     # Setting the legend
     ax.legend(loc='upper right')
     # Saving the figure
@@ -179,15 +184,11 @@ def create_mock_spectra_sample(profile_to_add : Profile, folder : str) -> tuple[
     plt.ylabel("Percentage of total spectra")
     plt.title("Distribution of redshifts for both samples")
     # Setting the limits of the plot
-    plt.xlim(2.5, 6)
+    plt.xlim(2.6, 6)
     # Selecting the part of the table with non-NaN values for the column to plot
-    sample_data_to_plot[ColNames.Z].hist(bins=np.arange(2.5, 6, 0.10), weights=compute_column_weights(sample_data_to_plot, ColNames.Z), ax=ax, edgecolor='black', label="Mock spectra sample", histtype='step', linewidth=2)
-    # Displaying the number of spectra used
-    ax.text(0.90, 0.95,f"N = {len(sample_data_to_plot)}", transform=ax.transAxes, fontsize=12, va='top')
+    sample_data_to_plot[ColNames.Z].hist(bins=np.arange(2.6, 6, 0.20), weights=compute_column_weights(sample_data_to_plot, ColNames.Z), ax=ax, edgecolor='black', label=rf"Mock spectra sample ($N={len(sample_data_to_plot)}$)", histtype='step', linewidth=2)
     # Selecting the part of the table with non-NaN values for the column to plot
-    data_to_plot[ColNames.Z].hist(bins=np.arange(2.5, 6, 0.1), weights=compute_column_weights(data_to_plot, ColNames.Z), ax=ax, edgecolor='red', label="DESI sample", histtype='step', linewidth=2)
-    # Displaying the number of spectra used
-    ax.text(0.90, 0.90,f"N = {len(data_to_plot)}", transform=ax.transAxes, fontsize=12, va='top')
+    data_to_plot[ColNames.Z].hist(bins=np.arange(2.6, 6, 0.20), weights=compute_column_weights(data_to_plot, ColNames.Z), ax=ax, edgecolor='red', label=rf"Search sample ($N={len(data_to_plot)}$)", histtype='step', linewidth=2)
     # Setting the legend
     ax.legend(loc='upper right')
     # Saving the figure

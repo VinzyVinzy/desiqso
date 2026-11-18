@@ -24,7 +24,7 @@ from src.desiqso.config import SPECTRA_DATA_FOLDER
 np.seterr(divide = 'ignore')
 
 # Function to process a single record of a retrieved spectra from the DESI-DR1 database
-def process_spectrum_record(record: Any, count: int) -> None:
+def process_spectrum_record(record: Any, count: int, folder: str = SPECTRA_DATA_FOLDER) -> None:
     """
     Function processing a single record of a retrieved spectrum from the DESI-DR1 database by 
     using `SparclClient()`. It attributes a human-readable name to the spectrum based on its 
@@ -36,9 +36,9 @@ def process_spectrum_record(record: Any, count: int) -> None:
     # Attribute a human-readable to the spectra by calling the dedicated function `generate_spectrum_name`
     name = generate_spectrum_name(record.ra, record.dec)
     # Inform user of the processed spectrum
-    tqdm.write(f"[INFO] Processing spectrum {count}: {name} (Redshift: z={record.redshift:.3f})")
+    tqdm.write(f"[INFO] Processing spectrum {count}: {name} (Redshift: z={record.redshift:.3f}, Z_WRN: {record.redshift_warning})")
     # Save the spectrum data in a local file using the `save_spectrum_data` function
-    save_spectrum_data(record, name)
+    save_spectrum_data(record, name, folder)
 
 # Function to generate a human-readable name for a spectrum based on its metadata
 def generate_spectrum_name(ra: float, dec: float) -> str:
@@ -66,7 +66,7 @@ def generate_spectrum_name(ra: float, dec: float) -> str:
     return ra_str + dec_str
 
 # Function to save a spectrum data in a local file 
-def save_spectrum_data(record: Any, name: str) -> None:
+def save_spectrum_data(record: Any, name: str, folder: str = SPECTRA_DATA_FOLDER) -> None:
     """
     Save a spectrum data in a local file (`SPECTRA_DATA_FOLDER`) using the `Spectrum` class 
     from `specutils` package. The function also updates the `.fits file header with relevant 
@@ -79,11 +79,11 @@ def save_spectrum_data(record: Any, name: str) -> None:
     """
     
     # Ensure the existence of the output directory
-    if not os.path.exists(SPECTRA_DATA_FOLDER):
-        os.makedirs(SPECTRA_DATA_FOLDER)
+    if not os.path.exists(folder):
+        os.makedirs(folder)
     
     # Attribute file name and path to the spectrum data
-    file_name = os.path.join(SPECTRA_DATA_FOLDER, f"desi_J{name.replace(':', '')}.fits")
+    file_name = os.path.join(folder, f"desi_J{name.replace(':', '')}.fits")
 
     # Convert the spectrum data into a `Spectrum` object for easier saving
     spectrum = Spectrum(

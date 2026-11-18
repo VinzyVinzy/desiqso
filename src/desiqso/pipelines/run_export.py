@@ -39,7 +39,7 @@ if __name__ == "__main__":
     # Defining the path where the analysis results will be exported
     filepath = f"{EXPORTED_LISTS_FOLDER}new_candidates_42"
     # Calling function to export the analysis results
-    AnalysisResults.export_results_list(path=filepath,mode=Modes.VALID, thresholds=thresholds)
+    AnalysisResults.export_results_list(path=filepath, mode=Modes.VALID, thresholds=thresholds)
 
     # Inform user
     print(f"[INFO] Analysis results exported successfully! Check the file: {filepath}.csv")
