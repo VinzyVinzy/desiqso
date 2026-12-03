@@ -12,7 +12,7 @@ import os
 import pandas as pd
 
 # Local imports
-from src.desiqso.config import (PRELIMINARY_DATA_PATH, VISUAL_INSPECTION_PATH, MAGNITUDES_DATA_FOLDER, PHYSICAL_DATA_FOLDER, CROSS_CORRELATION_RESULTS_FOLDER, NEW_CANDIDATES_PATH, EXPECTED_CORE_TRANSMISSIONS_PATH, SNR_THRESHOLD,)
+from src.desiqso.config import (PRELIMINARY_DATA_PATH, VISUAL_INSPECTION_PATH, MAGNITUDES_DATA_FOLDER, PHYSICAL_DATA_FOLDER, CROSS_CORRELATION_RESULTS_FOLDER,  SNR_THRESHOLD,)
 from src.desiqso.constants import (Categories, ColNames, MagColNames, Modes, VISUAL_LIST,)
 from src.desiqso.utils.helpers import (parse_cell, compute_grade, compute_relative_speed, _is_valid, compute_legacy_magnitude)
 
@@ -141,20 +141,6 @@ class AnalysisResults:
             # Inform user
             if verbose:
                 print("[INFO] Cross-correlation analysis results loaded.\n")
-            
-            # If the file containing the new candidates is available
-            if os.path.exists(NEW_CANDIDATES_PATH):
-                # Reading the expected core transmissions file
-                with open(NEW_CANDIDATES_PATH, "r") as file:
-                    # Loop on the lines
-                    for line in file:
-                        # Split the line to retrieve the name and the expected core transmission
-                        filename, profile_name, _ = line.strip().split("\t")
-                        # Storing the expected core transmission
-                        cls._candidates[filename] = profile_name
-                # Inform user
-                if verbose:
-                    print("[INFO] New candidates loaded.")
 
             # Return to the main programm
             return
@@ -235,52 +221,6 @@ class AnalysisResults:
 
         # Return to the main programm
         return
-
-    # Class method to load the expected core transmissions for each synthetic profile
-    # @classmethod
-    # def load_expected_core_transmissions(cls) -> None:
-    #     """
-    #     Class method to load the expected core transmissions for each synthetic profile from a local file.
-        
-    #     The function first checks if the expected core transmissions are already loaded to save time.
-    #     Then, it checks if the file containing the expected core transmissions is available, and if it is, it reads the file 
-    #     and stores the expected core transmissions in a dictionary.
-        
-    #     If the file is not available, the function prints an information message to the user and exits the program with an error.
-        
-    #     :return: This function does not return anything.
-    #     :rtype: None
-    #     """
-
-    #     # If the expected core transmissions are already loaded, exit the function to save time
-    #     if cls._expected_cor_trans is not None:
-    #         return
-
-    #     # Initialize class attribute        
-    #     cls._expected_cor_trans  : dict[str, float] = {}
-
-    #     # If the file containing the expected core transmissions is available
-    #     if os.path.exists(EXPECTED_CORE_TRANSMISSIONS_PATH):
-    #         # Reading the expected core transmissions file
-    #         with open(EXPECTED_CORE_TRANSMISSIONS_PATH, "r") as file:
-    #             # Loop on the lines
-    #             for line in file:
-    #                 # Split the line to retrieve the name and the expected core transmission
-    #                 name, expected_core_transmission = line.strip().split("\t")
-    #                 # Storing the expected core transmission
-    #                 cls._expected_cor_trans[name] = float(expected_core_transmission)
-    #         # Inform user
-    #         print("[INFO] Expected core transmissions loaded.")
-
-    #     # If the file containing the expected core transmissions is not available
-    #     else:
-    #         # Inform user
-    #         print("[INFO] Expected core transmissions not loaded. Please run the `make dependencies-analysis` command to compute the expected core transmissions and save them.")
-    #         # Exit the programm with an error
-    #         os._exit(1)
-        
-    #     # Return to the main programm
-    #     return
 
     # Class method to load the magnitudes data from a local file and store it in a DataFrame for faster access
     @classmethod

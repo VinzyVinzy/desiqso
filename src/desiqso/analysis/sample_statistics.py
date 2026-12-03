@@ -444,7 +444,7 @@ def plot_sample_statistics_detected_vs_parent(table: pd.DataFrame, col: str, ax:
     # Returning to the main function
     return
 
-#
+# Function to plot the histogram of a given column for each category of spectra in the given table
 def plot_sample_statistics_complete(parent_table: pd.DataFrame, search_table: pd.DataFrame, col: str, ax: plt.Axes) -> None:
     """"""
     

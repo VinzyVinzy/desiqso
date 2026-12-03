@@ -11,7 +11,7 @@ from sparcl.client import SparclClient
 from tqdm import tqdm
 
 # Local imports
-from src.desiqso.config import NUMBER_OF_SPECTRA, REDSHIFT_RANGE, PRELIMINARY_DATA_PATH, SPECTRA_DATA_FOLDER
+from src.desiqso.config import NUMBER_OF_SPECTRA, REDSHIFT_RANGE, PRELIMINARY_DATA_PATH, DESI_SPECTRA_FOLDER
 from src.desiqso.data.spectra_utils import process_spectrum_record
 
 # Function retrieving all QSOs spectra from DESI-DR1 database, above a certain redshift
@@ -142,7 +142,7 @@ def download_preliminary_spectra() -> None:
         for file in tqdm(files_to_load, desc=f"Downloading the {" ".join(name.split("_"))} spectra", unit="spectra"):
             
             # Check if the file is already downloaded
-            if not os.path.exists(SPECTRA_DATA_FOLDER + f"{file}"):
+            if not os.path.exists(DESI_SPECTRA_FOLDER + f"{file}"):
 
                 # Get the redshift and coordinates of the QSO using its filename in the preliminary analysis table
                 row = table[table["File Name"]==file]
@@ -194,7 +194,7 @@ def check_spectra_downloaded() -> list[int]:
     counters = []
     
     # Loop over the downloaded spectra files
-    for spectrum_file in os.listdir(SPECTRA_DATA_FOLDER):
+    for spectrum_file in os.listdir(DESI_SPECTRA_FOLDER):
 
         # Retrieve RA coordinates from the file name
         ra = spectrum_file[6:15]

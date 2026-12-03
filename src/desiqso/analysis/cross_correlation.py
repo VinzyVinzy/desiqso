@@ -1,8 +1,9 @@
 """
-This module contains functions to perform the cross-correlation analysis on the downloaded data respecting 
-the selected mode. It loads the spectra from the local `.fits` files and performs the cross-correlation
-analysis on them using parallel processing. The analysis is performed for all synthetic profiles, on a 
-range of redshifts around the observed redshift of the quasar.
+This module contains functions to perform the cross-correlation analysis on the downloaded data respecting the selected mode. 
+
+It loads the spectra from the local `.fits` files and performs the cross-correlation analysis on them using parallel processing. 
+
+The analysis is performed for all synthetic profiles, on a range of redshifts around the observed redshift of the quasar.
 """
 
 # Setting up the environment to avoid an error during the parallel processing
@@ -10,10 +11,10 @@ import matplotlib
 matplotlib.use('Agg')
 
 # Importing necessary libraries
-from astropy.convolution import convolve, Box1DKernel
+from astropy.convolution import (convolve, Box1DKernel,)
 from astropy.io import fits
 from collections import defaultdict
-from concurrent.futures import ProcessPoolExecutor, as_completed
+from concurrent.futures import (ProcessPoolExecutor, as_completed,)
 import matplotlib.pyplot as plt
 import numpy as np
 import os
@@ -23,8 +24,8 @@ from tqdm import tqdm
 import warnings
 
 # Local imports
-from src.desiqso.analysis.absorption_masks import compute_h2_absorption_masks
-from src.desiqso.config import (SNR_THRESHOLD, VELOCITY_RANGE, NUM_REDSHIFT_VALUES, PLOT_CORRELATION_COEFFICIENTS, MULTIPLY_BY_CONTINUUM, PLOT_2D_DISTRIBUTION, SPECTRA_DATA_FOLDER, CROSS_CORRELATION_RESULTS_FOLDER)
+from src.desiqso.analysis.absorption import compute_h2_absorption_masks
+from src.desiqso.config import (SNR_THRESHOLD, VELOCITY_RANGE, NUM_REDSHIFT_VALUES, PLOT_CORRELATION_COEFFICIENTS, MULTIPLY_BY_CONTINUUM, PLOT_2D_DISTRIBUTION, DESI_SPECTRA_FOLDER, CROSS_CORRELATION_RESULTS_FOLDER)
 from src.desiqso.constants import (H2_LYMAN_WERNER_BANDS, NUMBER_OF_BANDS, C_KMS, ColNames, Modes, VISUAL_LIST)
 from src.desiqso.models.dataset import AnalysisResults
 from src.desiqso.models.profile import (ProfileManager, Profile,)
@@ -137,11 +138,11 @@ def select_spectra_for_analysis(mode:str = Modes.ALL) -> list :
     
     # If the mode is "all"
     if mode == Modes.ALL:
-        spectra_files = [file for file in os.listdir(SPECTRA_DATA_FOLDER) if file.endswith(".fits")]
+        spectra_files = [file for file in os.listdir(DESI_SPECTRA_FOLDER) if file.endswith(".fits")]
     
     # If the mode is "random"
     elif mode == Modes.RANDOM:
-        spectra_files = random.sample([file for file in os.listdir(SPECTRA_DATA_FOLDER) if file.endswith(".fits")], 10000)
+        spectra_files = random.sample([file for file in os.listdir(DESI_SPECTRA_FOLDER) if file.endswith(".fits")], 10000)
     
     # If the mode is "preliminary", "confirmed", "unsure" or "rejected"
     elif mode in VISUAL_LIST:
@@ -149,12 +150,6 @@ def select_spectra_for_analysis(mode:str = Modes.ALL) -> list :
         AnalysisResults.load_preliminary_results()
         # Define data groups using preliminary analysis
         spectra_files   = set(AnalysisResults._preliminary_results[f"{mode}_candidates"][ColNames.FILENAME])
-    
-#    elif mode == Modes.PRELIMINARY:
-        # Load preliminary analysis results
-#        AnalysisResults.load_preliminary_results()
-        # Define data groups using preliminary analysis
-#        spectra_files = set(AnalysisResults._preliminary_results["confirmed_candidates"][ColNames.FILENAME]) | set(AnalysisResults._preliminary_results["unsure_candidates"][ColNames.FILENAME]) | set(AnalysisResults._preliminary_results["rejected_candidates"][ColNames.FILENAME])
 
     elif mode == Modes.SAMPLE:
         # Load preliminary analysis results
@@ -167,7 +162,7 @@ def select_spectra_for_analysis(mode:str = Modes.ALL) -> list :
             spectra_files = spectra_files | set(AnalysisResults._preliminary_results[f"{category}_candidates"][ColNames.FILENAME])
         # Append a random sample of 1000 files to the list with a fixed seed for reproducibility
         random.seed(0)
-        spectra_files = spectra_files | set(random.sample([file for file in os.listdir(SPECTRA_DATA_FOLDER) if file.endswith(".fits")], 2000))
+        spectra_files = spectra_files | set(random.sample([file for file in os.listdir(DESI_SPECTRA_FOLDER) if file.endswith(".fits")], 2000))
         # Convert the set to a list
         spectra_files = list(spectra_files)
 
@@ -194,7 +189,7 @@ def spectrum_analysis(spectrum_file : str, profiles_to_fit : list[Profile]) -> t
     try:
         if type(spectrum_file) == str:
             # Load the spectrum data from the current file using `astropy.io.fits`
-            with fits.open(os.path.join(SPECTRA_DATA_FOLDER, spectrum_file), memmap=False) as hdul:
+            with fits.open(os.path.join(DESI_SPECTRA_FOLDER, spectrum_file), memmap=False) as hdul:
                 # Convert the loaded spectrum data into a python object to easily manipulate it for the spectra analysis
                 spectrum_record = SpectrumRecord.from_fits(hdul)
                 # Using the dedicated method to perform spectrum analysis

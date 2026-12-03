@@ -1,142 +1,40 @@
+"""
+This module provides functions to perform synthetic photometry analysis on quasar spectra. It computes synthetic colors for a grid of quasar emission redshifts and visual extinctions using a composite spectrum. The computed synthetic colors are saved in cache files for future reference.
+"""
+
 # Packages import
 import astropy.units as u
+from matplotlib.colors import LogNorm
 import matplotlib.pyplot as plt
 import numpy as np
 import os
 import pandas as pd
+from pathlib import Path
 import pickle
 from scipy.interpolate import interp1d
 from speclite.filters import load_filters
 from tqdm import tqdm
 
 # Local imports
-from src.desiqso.config import (settings, COMPOSITE_SPECTRA_FOLDER, PHOTOMETRY_ANALYSIS_FOLDER,)
-from src.desiqso.constants import (Categories, ColNames, MagColNames, Modes,)
-from src.desiqso.data.loader import load_spectrum_from_filename
+from src.desiqso.config import (settings, PHOTOMETRY_ANALYSIS_FOLDER, PHOTOMETRY_FIGURES_FOLDER,)
+from src.desiqso.constants import (Categories, Col, ColNames, MagColNames, Modes,)
+from src.desiqso.data.loader import (load_spectrum_from_filename, load_composite_spectrum,)
+from src.desiqso.data.sample import load_search_sample_table
 from src.desiqso.models.dataset import AnalysisResults
-from src.desiqso.utils.helpers import compute_legacy_magnitude
+from src.desiqso.utils.helpers import (compute_legacy_magnitude, smc_extinction_curve,)
 
-# Function to load the Vanden Berk+01 and Selsin+16 composite spectra and combine them into a single spectrum
-def load_composite_spectrum() -> tuple[np.ndarray, np.ndarray]:
-    """"""
-
-    # Load the Vanden Berk+01 composite spectrum
-    vanden01 = np.loadtxt(os.path.join(COMPOSITE_SPECTRA_FOLDER, "VandenBerk2001.dat"))
-    if vanden01.ndim != 2 or vanden01.shape[1] < 2:
-        raise ValueError(f"[ERROR] The composite spectrum file is not in the expected format. It should have at least two columns (wavelength and flux).")
-
-    # Load the Selsing+16 composite spectrum
-    selsing16 = np.loadtxt(os.path.join(COMPOSITE_SPECTRA_FOLDER, "Selsing2015.dat"))
-    if selsing16.ndim != 2 or selsing16.shape[1] < 2:
-        raise ValueError(f"[ERROR] The composite spectrum file is not in the expected format. It should have at least two columns (wavelength and flux).")
-
-    # Extract wavelength and flux from the composite spectrum (third column, if available, is the error)
-    wave_vdb = vanden01[:, 0] * u.AA
-    flux_vdb = vanden01[:, 1]
-    wave_sel = selsing16[:, 0] * u.AA
-    flux_sel = selsing16[:, 1]
-
-    # Select the normalisation wavelength range (8000-8400 Å)
-    norm_reg = ((wave_vdb >= 4000 * u.AA) & (wave_vdb <= 4600 * u.AA))
-    # Interpolate the Selsing+16 composite onto the Vanden Berk+01 wavelength grid
-    f_interp = interp1d(wave_sel, flux_sel, bounds_error=False, fill_value=np.nan)
-    flux_sel_interp = f_interp(wave_vdb)
-    # Compute the normaliztion factor and rescale the Vanden Berk+01 composite
-    ratio = (flux_sel_interp[norm_reg] / flux_vdb[norm_reg])
-    flux_sel_scaled = flux_sel / np.nanmedian(ratio)
-    # Combining the two composites into a single spectrum
-    mask_vdb = wave_vdb < 5000 * u.AA
-    mask_sel = wave_sel >= 5000 * u.AA
-    wave_combined = np.concatenate([wave_vdb[mask_vdb], wave_sel[mask_sel]])
-    flux_combined = np.concatenate([flux_vdb[mask_vdb], flux_sel_scaled[mask_sel]])
-    sort_idx = np.argsort(wave_combined.value)
-    wave_rest = wave_combined[sort_idx]
-    flux_rest = flux_combined[sort_idx]
-
-#    fig, ax = plt.subplots(figsize=(10, 6))
-#    ax.plot(wave_rest, flux_rest, label="Combined composite", lw=3.)
-#    ax.plot(wave_sel, flux_sel_scaled, label="Selsing+16")
-#    ax.plot(wave_vdb, flux_vdb, label="Vanden Berk+01")
-#    plt.legend()
-#    plt.show(block=True)
-
-    # Remove invalid rows
-    valid = (np.isfinite(wave_rest.value) & np.isfinite(flux_rest) & (wave_rest.value > 0))
-    wave_rest = wave_rest[valid]
-    flux_rest = flux_rest[valid]
-
-    return wave_rest, flux_rest
-
-# Function to compute the SMC Bar extinction curve
-def smc_extinction_curve(wave : u.Quantity) -> np.ndarray:
-    """
-    Compute the SMC Bar extinction curve using the 
-    Fitzpatrick & Massa (1990 - FM90) parametrisation 
-    with Gordon+03 SMC Bar reported mean parameters.
-
-    Parameters
-    ----------
-    wavelength : astropy.units.Quantity
-        Rest-frame wavelength grid.
-    
-    Returns
-    -------
-    tau : np.ndarray
-        Extinction curve A(lambda)/A(V).
-    """
-
-    # Convert the wavelengths to inverse microns
-    x = (1. / wave).to(1. / u.micron).value
-
-    # SMC Bar parameters (Gordon+03)
-    x0      = 4.600
-    gamma   = 1.000
-    c1      =-4.959
-    c2      = 2.264
-    c3      = 0.389
-    c4      = 0.461
-    rv      = 2.740
-
-    # Drude profile: 2175 AA bump
-    dx = x**2 / (
-        (x**2 - x0**2)**2 + x**2 * gamma**2
-    )
-
-    # Far-UV curvature
-    fx = np.zeros_like(x)
-    mask_fuv = x > 5.9
-    fx[mask_fuv] = (
-        0.5392 * (x[mask_fuv] - 5.9)**2 
-        + 0.05644 * (x[mask_fuv] - 5.9)**3
-    )
-
-    # FM90 parametrisation
-    tau_fm = (c1 + c2*x + c3*dx + c4*fx) / rv + 1.
-
-    # Infrared extension
-    x_join = 2.269
-    tau_ir = 1.11 * 1.415 * (x / x_join)**1.7
-    # Normalisation at the junction
-    idx = np.argmin(np.abs(x - x_join))
-    norm = tau_fm[idx] / tau_ir[idx]
-
-    # Combine optical/UV and infrared extinction curves
-    tau = np.where(x > x_join, tau_fm, tau_ir*norm)
-    return tau
-
-# Function to compute synthetic photometry for a quasar using the VanedenBerk+01 and Selsing+16composite spectra
+# Function to compute synthetic photometry for a quasar using the VanedenBerk+01 and Selsing+16 combined composite spectrum
 def quasar_synthetic_photometry(zem : float, Av : float, wave_rest : np.ndarray, flux_rest : np.ndarray) -> dict[str, float]:
     """
-    Compute synthetic AB magnitudes and colors for a quasar using the Selsing+16 composite spectrum.
+    Compute synthetic AB magnitudes and colors for a quasar using the Selsing+16 composite spectrum. The composite is attenuated by SMC dust at the quasar redshift, shifted to the observer frame, and integrated through the LSST-2016 g/r/i/z and WISE W1 filter.
 
-    The composite is attenuated by SMC dust at the quasar redshift, shifted to the observer frame, and integrated through the SDSS-2010 g/i/r/z and WISE W1 filters.
-
-    :param zem: Quasar emission redshift.
-    :type zem: float
-    :param Av: Visual extinction in magnitudes, in the quasar rest frame.
-    :type Av: float
-    :return: A dictionnary containing the emission redshift, the visual extinction, the synthetic g-band, r-band and W1-band AB magnitudes, and the  synthetic g-r and W1-r colors.
-    :rtype: dict[str, float]
+    Parameters:
+        zem (float): The quasar emission redshift.
+        Av (float): The visual extinction to apply to the composite spectrum.
+        wave_rest (np.ndarray): The rest-frame wavelength array of the composite spectrum in Å.
+        flux_rest (np.ndarray): The rest-frame flux array of the composite spectrum in erg/s/cm²/Å.
+    Returns:
+        dict[str, float]: A dictionnary containing the emission redshift, the visual extinction, the synthetic g-band, r-band, i-band, z-band, and W1-band AB magnitudes, as well as the  synthetic colors.
     """
 
     # Check input parameters
@@ -178,9 +76,15 @@ def quasar_synthetic_photometry(zem : float, Av : float, wave_rest : np.ndarray,
     # Return the results as a dictionary
     return {"zem": zem, "Av": Av, "g_mag": g_mag, "r_mag": r_mag, "i_mag": i_mag, "z_mag": z_mag, "w1_mag": w1_mag, "g-r": g_mag - r_mag, "g-i": g_mag - i_mag, "g-z": g_mag - z_mag, "r-i": r_mag - i_mag, "r-z": r_mag - z_mag, "g-w1": g_mag - w1_mag, "r-w1" : r_mag - w1_mag, "i-w1" : i_mag - w1_mag, "z-w1": z_mag - w1_mag,}
 
-#
+# Function to perform the synthetic photometry analysis and save the results in cache files
 def synthetic_photometry_analysis() -> None:
-    """"""
+    """
+    This function performs the synthetic photometry analysis. It computes synthetic colors for a grid of quasar emission redshifts and visual extinctions using a composite spectrum. The computed synthetic colors are saved in a cache file `{PHOTOMETRY_ANALYSIS_FOLDER}/synthetic_colors.pkl`.
+
+    It then computes the synthetic magnitudes in the LSST-2016 g/r/i/z bands from the spectrum of each system in the parent sample and the corresponding WISE W1 magnitude from the catalogues. The synthetic colors (g-r) and (r-i) are then compared to the computed synthetic colors to fit the visual extinction and predict the optical colors (r-z) and infrared colors (r-W1).
+
+    The results are saved in a pd.DataFrame containing all the colors, but also the fitted Av and the residuals of the optical and infrared colors. The DataFrame is saved in a cache file `{PHOTOMETRY_ANALYSIS_FOLDER}/synthetic_photometry_results.pk1`.
+    """
 
     # Updating the matplotlib settings
     settings["xtick.top"] = True
@@ -201,6 +105,8 @@ def synthetic_photometry_analysis() -> None:
     # Defining the cache files for the synthetic photometry analysis results
     cache_file_pho = os.path.join(PHOTOMETRY_ANALYSIS_FOLDER, "synthetic_photometry_results.pk1")
     cache_file_col = os.path.join(PHOTOMETRY_ANALYSIS_FOLDER, "synthetic_colors.pkl")
+    os.makedirs(PHOTOMETRY_ANALYSIS_FOLDER, exist_ok=True)
+    os.makedirs(PHOTOMETRY_FIGURES_FOLDER, exist_ok=True)
     # If the cache files exist, load the cached results
     if os.path.exists(cache_file_pho) and os.path.exists(cache_file_col):
         print("\n[INFO] Loading existing synthetic photometry analysis results from cache...\n")
@@ -224,7 +130,6 @@ def synthetic_photometry_analysis() -> None:
                     colors[col][i,j] = results[col]
 
         # Save the synthetic colors to a cache file
-        os.makedirs(PHOTOMETRY_ANALYSIS_FOLDER, exist_ok=True)
         with open(cache_file_col, "wb") as f:
             pickle.dump(colors, f)
         print("[INFO] Synthetic colors saved to cache.")
@@ -238,9 +143,9 @@ def synthetic_photometry_analysis() -> None:
             ax.set_ylabel(rf"Synthetic color ${col}$")
             ax.grid(True, alpha=0.3)
             ax.legend(loc="upper left", fontsize=6, title="Visual extinction")
-            path = os.path.join(PHOTOMETRY_ANALYSIS_FOLDER, "colors_vs_redshift")
+            path = os.path.join(PHOTOMETRY_FIGURES_FOLDER, "composite_colors_vs_redshift")
             os.makedirs(path, exist_ok=True)
-            plt.savefig(f"{PHOTOMETRY_ANALYSIS_FOLDER}colors_vs_redshift/{col}.png", dpi=300, bbox_inches="tight")
+            plt.savefig(f"{path}/{col}.png", dpi=300, bbox_inches="tight")
             plt.close(fig)
 
         # Loading the analysis results and magnitudes tables
@@ -260,7 +165,7 @@ def synthetic_photometry_analysis() -> None:
         data[new_cols] = np.nan
         photometry_results = []
 
-        # Load the SDSS-2010 g/i/r and WISE W1 filters
+        # Load the LSST-2016 g/r/i/z and WISE W1 filters
         filters = load_filters("lsst2016-g", "lsst2016-r", "lsst2016-i", "lsst2016-z")
 
         # Iterating over the data
@@ -354,10 +259,6 @@ def synthetic_photometry_analysis() -> None:
         R_r_W1_r_i = r_w1 - r_w1_pred_r_i
 
         # Storing results
-#        data["E(g-r)"] = E_g_r
-#        data["E(r-i)"] = E_r_i
-#        data["E(r-z)"] = E_r_z
-#        data["E(r-W1)"] = E_r_w1
         data["Av_fit (g-r)"] = Av_fit_g_r
         data["R_r-z (g-r)"] = R_r_z_g_r
         data["R_r-W1 (g-r)"] = R_r_W1_g_r
@@ -370,140 +271,235 @@ def synthetic_photometry_analysis() -> None:
         data.to_pickle(cache_file_pho)
         print(f"\n[INFO] Synthetic photometry saved to {cache_file_pho}\n")
 
-    # Loop on the colors used for prediction
-    print("\n[INFO] Plotting fitted extinction and residuals distributions...\n")
-    # Configuring plot
-    plot_config = {
-    "Av_fit": {
-        "column": "Av_fit ({col})",
-        "bins": extinctions,
-        "xlabel": r"Visual extinction $A_V$ (mag)",
-        "filename": "fitted_Av",
-        "xlim": None
-    },
-    "IR": {
-        "column": "R_r-W1 ({col})",
-        "bins": np.arange(-2, 2.8, 0.2),
-        "xlabel": r"Infrared residual $(r-W1)_\mathrm{obs} - (r-W1)_\mathrm{pred}$ (mag)",
-        "filename": "r-W1_residuals",
-        "xlim": (-2, 2.8)
-    },
-    "Optical": {
-        "column": "R_r-z ({col})",
-        "bins": np.arange(-0.7, 0.6, 0.05),
-        "xlabel": r"Optical residual $(r-z)_\mathrm{obs} - (r-z)_\mathrm{pred}$ (mag)",
-        "filename": "r-z_residuals",
-        "xlim": (-0.7, 0.6)
-    }}
-    
-    # Mask to select the candidates
-    conf_mask = data[ColNames.CATEGORY].isin([Categories.CONFIRMED])
-    ref_mask = ~conf_mask
-    fits = ["g-r", "r-i"]      
-    for fit in fits:
-        os.makedirs(f"{PHOTOMETRY_ANALYSIS_FOLDER}", exist_ok=True)
-        for config in plot_config.values():
-            plot_distributions(
-                data=data,
-                column=config["column"].format(col=fit),
-                bins=config["bins"],
-                x_label=config["xlabel"]+f" (predicted from $({fit})$)",
-                output_file=(
-                    f"{PHOTOMETRY_ANALYSIS_FOLDER}"
-                    f"{config['filename']}_{fit}.png"
-                ),
-                ref_mask=ref_mask,
-                conf_mask=conf_mask,
-                xlim=config["xlim"]
-            )
-
-    # Plotting
-    for col in col_list:
-        fig, ax = plt.subplots(figsize=(10,6))
-        # Observed colors: scatter
-        ax.scatter(data.loc[ref_mask, ColNames.QSO_Z], data.loc[ref_mask, col], color="black", alpha=0.2, s=6, label=rf"Search sample ($N={sum(ref_mask)}$)")
-        ax.scatter(data.loc[conf_mask, ColNames.QSO_Z], data.loc[conf_mask, col], color="tab:red", alpha=0.7, s=20, label=rf"Confirmed ($N={sum(conf_mask)}$)")
-        # Median observed color: search sample
-        z_bin = pd.cut(data.loc[ref_mask, ColNames.QSO_Z], np.arange(2.6, 3.725, .025))
-        median_colors = (data.loc[ref_mask].groupby(z_bin, observed=True)[col].median())
-        z_centers = np.array([interval.mid for interval in median_colors.index])
-        ax.plot(z_centers, median_colors.values, color="tab:blue", lw=2, label="Search sample median")
-        # Synthetic colors for given Av values
-        for Av in [0., .1, .2, .3]:
-            i_Av = np.argmin(np.abs(extinctions-Av))
-            ax.plot(redshifts, colors[col][:,i_Av], label=rf"$A_V={extinctions[i_Av]:.2f}$", lw=1.5, ls="--")
-        # Formatting
-        ax.set_xlabel(r"$z_\mathrm{em}$")
-        ax.set_ylabel(f"{col} [mag]")
-        ax.set_xlim(redshifts[0], redshifts[-1])
-        ymin, ymax = np.quantile(data.loc[ref_mask, col].dropna().values, (0.02, 0.98))
-        delta = ymax - ymin
-        ax.set_ylim(ymin - .1*delta, ymax + .1*delta)
-        ax.set_title(rf"{col} - Synthetic predictions from $A_V$ fitted using {fit}")
-        ax.legend(fontsize=9)
-        ax.grid(True, alpha=0.3)
-        plt.tight_layout()
-        plt.savefig(f"{PHOTOMETRY_ANALYSIS_FOLDER}/{col}_vs_qso-z.png", dpi=300, bbox_inches="tight")
-        plt.close(fig)
-
     # Return to the main program
     return
 
-def plot_distributions(data, column, bins, x_label, output_file, ref_mask, conf_mask, xlim=None):
+# Function to plot a lot of figures from the synthetic photometry analysis to present its results
+def plot_photometry_analysis_figures() -> None:
     """
-    Plot distributions using two independent linear y-axes.
-
-    Left axis: Search sample.
-    Right axis: Candidates and rejected sample.
+    This function plots four series of figures to present the results from the synthetic photometry analysis. First, it plots the optical and infrared color-model residuals distribution histograms. It then plots the intrinsic color offset distribution histograms for the colors (g-r), (g-W1), (r-i), (r-z), and (r-W1). It then plots the color-color 2D distributions of the systems from different subsamples. Finally, it plots the optical-infrared color-model residuals 2D distribution.
     """
 
-    fig, ax1 = plt.subplots(figsize=(10, 6))
-    ax2 = ax1.twinx()
+    # Loading the search sample results table
+    data = load_search_sample_table()
 
-    samples = {
-        "Search sample": (ref_mask, "blue", 1.5, ax1),
-        "Confirmed": (conf_mask, "orange", 3., ax2),
-    }
+    # Creating the masks to select the systems
+    mask_conf = (data[Col.CATEGORY] == Categories.CONFIRMED)
+    mask_sear = ~mask_conf
+    mask_leak = data[Col.F_LEAK] > .03
 
-    handles = []
+    # Updating the matplotlib settings for the plots
+    settings["xtick.top"] = True
+    plt.rcParams.update(**settings)
+    # Switching off the interactive mode to avoid displaying the plots during the execution of the program
+    plt.ioff()
 
-    for name, (mask, color, lw, ax) in samples.items():
+    # Creating a list of colors and color couples for plotting their distribution
+    colors = [Col.G_R_COLOR, Col.G_W1_COLOR, Col.R_Z_COLOR, Col.R_I_COLOR, Col.R_W1_COLOR,]
+    color_couples = [(col1, col2) for i, col1 in enumerate(colors) for j, col2 in enumerate(colors) if j > i]
 
-        values = data.loc[mask, column].dropna()
-        median = np.nanmedian(values)
+    # Looping over the residuals to plot their distribution
+    for res in tqdm([Col.OPT_RESIDUALS, Col.IFR_RESIDUALS], desc="Plotting color-model residuals distribution", unit="residual"):
 
-        # Histogram
-        hist = ax.hist(values, bins=bins, histtype="step", color=color, linewidth=lw, label=rf"{name} ($N={len(values)}$)")
+        # Creating the figure
+        fig, ax = plt.subplots(figsize=(10,8))
 
-        # Median
-        median_line = ax.axvline(median, color=color, linestyle="dashed", linewidth=1.5, label=rf"{name} median: {median:.3f}")
+        # Masks to select the valid data
+        valid_mask = data[res].notna() & np.isfinite(data[res])
+        mask_sear_valid = mask_sear & valid_mask
+        mask_conf_valid = mask_conf & valid_mask & ~mask_leak
+        mask_leak_valid = mask_conf & valid_mask & mask_leak
 
-        handles.extend([hist[-1][0], median_line])
+        # Defining the bins
+        xlim = np.percentile(data.loc[valid_mask, res], [0.5, 99.5])
+        step = .02 if res == Col.OPT_RESIDUALS else .1
+        bins = np.arange(xlim[0], xlim[1], step=step)
 
-    # Axis labels
-    ax1.set_xlabel(x_label)
-    ax1.set_ylabel("Number of spectra (search sample)")
-    ax2.set_ylabel("Number of spectra (confirmed)")
+        # Plotting the distribution with their median values
+        ax.hist(data.loc[mask_sear_valid, res], bins=bins, density=True, histtype="step", color="tab:blue", alpha=.5, lw=1., label=rf"Search sample ($N={np.sum(mask_sear_valid)}$)")
+        ax.axvline(data.loc[mask_sear_valid, res].median(), lw=2., ls="--", color="tab:blue", label=rf"Search sample median ({data.loc[mask_sear_valid, res].median():.2f})")
 
-    # Both axes are linear
-    ax1.set_yscale("linear")
-    ax2.set_yscale("linear")
+        ax.hist(data.loc[mask_conf_valid, res], bins=bins, density=True, histtype="step", color="green", alpha=1., lw=4., label=rf"Confirmed with $f_\mathrm{{leak}} < 0.03$ ($N={np.sum(mask_conf_valid)}$)")
+        ax.axvline(data.loc[mask_conf_valid, res].median(), lw=2., ls="--", color="green", label=rf"Confirmed with $f_\mathrm{{leak}} < 0.03$ median ({data.loc[mask_conf_valid, res].median():.2f})")
 
-    if xlim is not None:
-        ax1.set_xlim(xlim)
+        ax.hist(data.loc[mask_leak_valid, res], bins=bins, density=True, histtype="step", color="red", alpha=.8, lw=2., label=rf"Confirmed with $f_\mathrm{{leak}} > 0.03$ ($N={np.sum(mask_leak_valid)}$)")
+        ax.axvline(data.loc[mask_leak_valid, res].median(), lw=2., ls="--", color="red", label=rf"Confirmed with $f_\mathrm{{leak}} > 0.03$  median ({data.loc[mask_leak_valid, res].median():.2f})")
 
-    ax1.grid(True, alpha=0.3)
+        # Setting the labels
+        ax.set_xlim(xlim)
+        xlabel = rf"Color-model residuals $R_{{(r-z)}}=(r-z)_{{obs}}-(r-z)_{{pred}}(A_v,z)$" if res == Col.OPT_RESIDUALS else rf"Color-model residuals $R_{{r-W1}}=(r-W1)_{{obs}}-(r-W1)_{{pred}}(A_v,z)$"
+        ax.set_xlabel(xlabel, fontsize=14)
+        ax.set_ylabel("Density")
+        ax.legend(loc="upper right", fontsize=8)
+        ax.grid(True, alpha=.3)
 
-    # Combined legend
-    ax1.legend(
-        handles=handles,
-        title="Sample categories",
-        fontsize=9,
-        loc="upper right"
-    )
+        # Saving the figure to the specified folder
+        filename = Path(PHOTOMETRY_FIGURES_FOLDER) / f"residuals_distribution/{res.split(" ")[0]}.png"
+        filename.parent.mkdir(parents=True, exist_ok=True)
+        plt.savefig(filename, dpi=300, bbox_inches="tight")
+        plt.close(fig)
+    
+    # Looping over the colors to plot the color excess distribution
+    for color in tqdm(colors, desc="Plotting intrinsic color offset distributions", unit="color"):
 
-    plt.tight_layout()
-    plt.savefig(output_file, dpi=300, bbox_inches="tight")
+        # Assigning each system to a redshift bin
+        col_data = data[[color, Col.QSO_Z, Col.F_LEAK]].copy()
+        col_data["z_bin"] = pd.cut(col_data[Col.QSO_Z], bins=np.arange(2.6, 6.1, 0.1))
+        # Creating a mask to select only the systems with valid color values
+        mask_valid = col_data[color].notna() & np.isfinite(col_data[color]) & col_data["z_bin"].notna()
+        mask_sear_valid = mask_sear & mask_valid
+        mask_conf_valid = mask_conf & mask_valid
+        # Computing the median color of the search sample in the redshift bin
+        median_color = col_data.loc[mask_sear_valid].groupby("z_bin", observed=True)[color].median()
+        # Assigning the reference color to each system based on its redshift bin
+        reference_color = col_data["z_bin"].map(median_color)
+        # Computing the excess color
+        col_data[f"{color}_offset"] = reference_color - col_data[color]
+
+        # Creating the figure and axes
+        fig, ax = plt.subplots(figsize=(10, 8))
+        # Extracting the excess color values
+        excess_sear = col_data.loc[mask_sear_valid, f"{color}_offset"].dropna()
+        excess_conf = col_data.loc[mask_conf_valid, f"{color}_offset"].dropna()
+        # Defining common histogram bins
+        bins = np.linspace(np.percentile(col_data.loc[mask_valid, f"{color}_offset"], 1.), np.percentile(col_data.loc[mask_valid, f"{color}_offset"], 99), 30)
+        # Plotting the histograms
+        ax.hist(excess_sear, bins=bins, density=True, histtype="step", color="tab:blue", alpha=.5, label=rf"Search sample ($N={len(excess_sear)}$)", lw=1.)
+        ax.hist(excess_conf, bins=bins, density=True, histtype="step", color="green", alpha=.8, label=rf"Confirmed ($N={len(excess_conf)}$)", lw=2.)
+        ax.axvline(excess_sear.median(), color="blue", ls="--", lw=2.5, label=rf"Search sample median $E({color}) = {excess_sear.median():.2f}$")
+        ax.axvline(excess_conf.median(), color="tab:green", ls="--", lw=2.5, label=rf"Confirmed median $E({color}) = {excess_conf.median():.2f}$")
+
+        # Setting the labels and legend for the plot
+        ax.set_xlabel(rf"Intrinsic color offset $\Delta({color})_{{int}}$")
+        ax.set_ylabel(rf"Density")
+        plt.legend(fontsize=10, loc="upper left")
+        plt.grid(True, alpha=.3)
+        plt.tight_layout()
+        filename = Path(PHOTOMETRY_FIGURES_FOLDER) / f"intrinsic_color_offset/{color}_distribution.png"
+        filename.parent.mkdir(parents=True, exist_ok=True)
+        plt.savefig(filename, dpi=300, bbox_inches="tight")
+        plt.close(fig)
+
+    # Defining the cache files for the synthetic photometry analysis results
+    cache_file_pho = os.path.join(PHOTOMETRY_ANALYSIS_FOLDER, "synthetic_photometry_results.pk1")
+    cache_file_col = os.path.join(PHOTOMETRY_ANALYSIS_FOLDER, "synthetic_colors.pkl")
+    # If the cache files exist, load the cached results
+    if os.path.exists(cache_file_pho) and os.path.exists(cache_file_col):
+        with open(cache_file_col, "rb") as file:
+            colors = pickle.load(file)
+
+    # Looping over the color couples to plot their distribution
+    for col1, col2 in tqdm(color_couples, desc="Plotting color distributions", unit="couple"):
+
+        # Creating a mask to select only the systems with valid color values
+        mask_valid = data[col1].notna() & data[col2].notna() & np.isfinite(data[col1]) & np.isfinite(data[col2])
+
+        # Creating the figure and axe for the plot
+        fig, ax = plt.subplots(figsize=(10, 8))
+
+        # Plotting the color distribution for the search sample systems
+        mask_sear_valid = mask_sear & mask_valid
+        xlim, ylim = np.percentile(data.loc[mask_valid, col1], [0.5, 99.5]), np.percentile(data.loc[mask_valid, col2], [0.5, 99.5])
+        x_bins = np.linspace(xlim[0], xlim[1], 101)
+        y_bins = np.linspace(ylim[0], ylim[1], 101)
+        h = ax.hist2d(data.loc[mask_sear_valid, col1], data.loc[mask_sear_valid, col2], bins=(x_bins, y_bins), cmap="viridis", norm=LogNorm())
+        fig.colorbar(h[3], ax=ax, label="Number of objects")
+
+        # Plotting the color distribution for the confirmed systems
+        mask_conf_valid = mask_conf & mask_valid
+        mask_leak_valid = mask_conf_valid & mask_leak
+        ax.scatter(data.loc[mask_conf_valid, col1], data.loc[mask_conf_valid, col2], color="green", alpha=.8, marker="o", s=50, label=rf"Confirmed ($N={np.sum(mask_conf_valid)}$)")
+        ax.scatter(data.loc[mask_leak_valid, col1], data.loc[mask_leak_valid, col2], color="red", marker="o", s=50, label=rf"Confirmed with $f_\mathrm{{leak}} > 0.03$ ($N={np.sum(mask_leak_valid)}$)")
+
+        # Plotting the predicted color tracks for different extinctions
+        Av_values = [.0, .1, .2, .3]
+        plt_colors = ["tab:orange", "tab:purple", "tab:brown", "tab:pink"] 
+        for Av, plt_col in zip(Av_values, plt_colors):
+            i_Av = np.argmin(np.abs(np.arange(.0, .375, .025) - Av))
+            x = colors[col1][:, i_Av]
+            y = colors[col2][:, i_Av]
+            ax.plot(x, y, lw=2, color=plt_col, label=rf"$A_V={Av:.1f}$")
+
+        # Setting the labels and legend for the plot
+        ax.set_xlabel(rf"$({col1})$")
+        ax.set_ylabel(rf"$({col2})$")
+        ax.set_xlim(xlim)
+        ax.set_ylim(ylim)
+        ax.text(0.8, 0.022, rf"Search sample ($N={np.sum(mask_sear_valid)}$)", fontsize=7, transform=ax.transAxes)
+        plt.legend(fontsize=8, loc="upper left")
+        plt.grid(True, alpha=.3)
+        plt.tight_layout()
+        filename = Path(PHOTOMETRY_FIGURES_FOLDER) / f"color_distributions/{col1}_vs_{col2}.png"
+        filename.parent.mkdir(parents=True, exist_ok=True)
+        plt.savefig(filename, dpi=300, bbox_inches="tight")
+        plt.close(fig)
+
+    # ======================================
+    # Plotting the residuals 2D distribution
+    # ======================================
+    fig = plt.figure(figsize=(11,11))
+    gs  = fig.add_gridspec(2, 2, width_ratios=(4,1.5), height_ratios=(1.5,4), hspace=.05, wspace=.05)
+    # Creating the three axes
+    ax       = fig.add_subplot(gs[1,0])
+    ax_top   = fig.add_subplot(gs[0,0], sharex=ax)
+    ax_right = fig.add_subplot(gs[1,1], sharey=ax)
+
+    # Masks to select the valid data
+    valid_mask = data[Col.OPT_RESIDUALS].notna() & data[Col.IFR_RESIDUALS].notna() & np.isfinite(data[Col.OPT_RESIDUALS]) & np.isfinite(data[Col.IFR_RESIDUALS])
+    mask_sear_valid = mask_sear & valid_mask
+    mask_conf_valid = mask_conf & valid_mask
+    mask_leak_valid = mask_conf_valid & mask_leak
+    # Extracting the residuals from the data
+    x_sear, x_conf, x_leak = data.loc[mask_sear_valid, Col.OPT_RESIDUALS], data.loc[mask_conf_valid, Col.OPT_RESIDUALS], data.loc[mask_leak_valid, Col.OPT_RESIDUALS]
+    y_sear, y_conf, y_leak = data.loc[mask_sear_valid, Col.IFR_RESIDUALS], data.loc[mask_conf_valid, Col.IFR_RESIDUALS], data.loc[mask_leak_valid, Col.IFR_RESIDUALS]
+
+    # Main scatter plot
+    xlim, ylim = np.percentile(data.loc[valid_mask, Col.OPT_RESIDUALS], [0.5, 99.5]), (-1., 1.1)
+    x_bins = np.linspace(xlim[0], xlim[1], 101)
+    y_bins = np.linspace(ylim[0], ylim[1], 101)
+    h = ax.hist2d(x_sear, y_sear, bins=(x_bins, y_bins), cmap="viridis", norm=LogNorm())
+    fig.colorbar(h[3], ax=ax, label="Number of objects")
+    ax.scatter(x_conf, y_conf, color="green", marker="o", s=50, label=rf"Confirmed ($N={np.sum(mask_conf_valid)}$)")
+    ax.scatter(x_leak, y_leak, color="red", marker="o", s=50, label=rf"Confirmed with $f_\mathrm{{leak}} > 0.03$ ($N={np.sum(mask_leak_valid)}$)")
+    # Additional lines
+    ax.axhline(0., color="k", ls="--", lw=1., alpha=.4)
+    ax.axvline(0., color="k", ls="--", lw=1., alpha=.4)
+
+    # Setting the limits, grid, legend and labels of the main scatter
+    ax.set_xlim(xlim)
+    ax.set_ylim(ylim)
+    ax.grid(True, alpha=.3)
+    ax.legend(fontsize=10, loc="lower right")
+    ax.set_xlabel(rf"Color-model residuals $R_{{(r-z)}}=(r-z)_{{obs}}-(r-z)_{{pred}}(A_v,z)$", fontsize=14)
+    ax.set_ylabel(rf"Color-model residuals $R_{{(r-W1)}}=(r-W1)_{{obs}}-(r-W1)_{{pred}}(A_v,z)$", fontsize=14)
+
+    # Plotting the histograms on the top and right axes
+    bins_x = np.linspace(*xlim, 15)
+    bins_y = np.linspace(*ylim, 15)
+    # Top: optical residuals
+    ax_top.hist(x_sear, bins=bins_x, density=True, histtype="step", color="tab:blue", alpha=.3)
+    ax_top.hist(x_conf, bins=bins_x, density=True, histtype="step", color="green", alpha=.8, lw=1.5)
+    ax_top.hist(x_leak, bins=bins_x, density=True, histtype="step", color="red", alpha=.8)
+    ax_top.axvline(0., color="k", ls="--", lw=1., alpha=.4)
+    # Right: infrared residuals
+    ax_right.hist(y_sear, bins=bins_y, density=True, histtype="step", color="tab:blue", alpha=.3, orientation="horizontal")
+    ax_right.hist(y_conf, bins=bins_y, density=True, histtype="step", color="green", alpha=.8, lw=1.5, orientation="horizontal")
+    ax_right.hist(y_leak, bins=bins_y, density=True, histtype="step", color="red", alpha=.8, orientation="horizontal")
+    ax_right.axhline(0., color="k", ls="--", lw=1., alpha=.4)
+    # Setting the axes names and grids
+    ax_top.set_ylabel(rf"Density")
+    ax_right.set_xlabel(rf"Density")
+    ax_top.grid(True, alpha=.3)
+    ax_right.grid(True, alpha=.3)
+    # Hiding the tick labels for the top and right axes
+    ax_top.tick_params(axis="x", labelbottom=False)
+    ax_right.tick_params(axis="y", labelleft=False)
+
+    # Saving the figure to the specified folder
+    filename = Path(PHOTOMETRY_FIGURES_FOLDER) / f"res-dist/residuals_distribution.png"
+    filename.parent.mkdir(parents=True, exist_ok=True)
+    plt.savefig(filename, dpi=300, bbox_inches="tight")
     plt.close(fig)
 
+    # Return to the main programme
     return

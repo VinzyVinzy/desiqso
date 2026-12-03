@@ -18,23 +18,26 @@ from tqdm import tqdm
 from typing import Any
 
 # Local imports
-from src.desiqso.config import SPECTRA_DATA_FOLDER
+from src.desiqso.config import DESI_SPECTRA_FOLDER
 
 # Ignore divide by zero warnings when computing uncertainties from inverse variance (which can be zero for some pixels)
 np.seterr(divide = 'ignore')
 
 # Function to process a single record of a retrieved spectra from the DESI-DR1 database
-def process_spectrum_record(record: Any, count: int, folder: str = SPECTRA_DATA_FOLDER) -> None:
+def process_spectrum_record(record: Any, count: int, folder: str = DESI_SPECTRA_FOLDER, ra: float = None, dec: float = None) -> None:
     """
     Function processing a single record of a retrieved spectrum from the DESI-DR1 database by 
     using `SparclClient()`. It attributes a human-readable name to the spectrum based on its 
-    metadata and saves the spectrum data in a local file (`SPECTRA_DATA_FOLDER`).
+    metadata and saves the spectrum data in a local file (`DESI_SPECTRA_FOLDER`).
     
     :param record: A record containing the metadata and data of a retrieved spectrum from the DESI-DR1 database.
     :type record: `sparcl.Results.Retrieved.Records`
     """
     # Attribute a human-readable to the spectra by calling the dedicated function `generate_spectrum_name`
-    name = generate_spectrum_name(record.ra, record.dec)
+    if ra is not None and dec is not None:
+        name = generate_spectrum_name(ra, dec)
+    else:
+        name = generate_spectrum_name(record.ra, record.dec)
     # Inform user of the processed spectrum
     tqdm.write(f"[INFO] Processing spectrum {count}: {name} (Redshift: z={record.redshift:.3f}, Z_WRN: {record.redshift_warning})")
     # Save the spectrum data in a local file using the `save_spectrum_data` function
@@ -66,9 +69,9 @@ def generate_spectrum_name(ra: float, dec: float) -> str:
     return ra_str + dec_str
 
 # Function to save a spectrum data in a local file 
-def save_spectrum_data(record: Any, name: str, folder: str = SPECTRA_DATA_FOLDER) -> None:
+def save_spectrum_data(record: Any, name: str, folder: str = DESI_SPECTRA_FOLDER) -> None:
     """
-    Save a spectrum data in a local file (`SPECTRA_DATA_FOLDER`) using the `Spectrum` class 
+    Save a spectrum data in a local file (`DESI_SPECTRA_FOLDER`) using the `Spectrum` class 
     from `specutils` package. The function also updates the `.fits file header with relevant 
     metadata for future reference.
     
@@ -97,7 +100,7 @@ def save_spectrum_data(record: Any, name: str, folder: str = SPECTRA_DATA_FOLDER
     spectrum.write(file_name, overwrite=True)
 
     # Update FITS file header with relevant metadata for future reference
-    with fits.open(file_name,mode='update') as hdul:
+    with fits.open(file_name, mode='update') as hdul:
 
         # Save the continuum model given by the SPARCL database in another Image HDU
         hdul.append(fits.ImageHDU(data=record.model, name = "MODEL"))

@@ -81,27 +81,67 @@ PLOT_CORRELATION_COEFFICIENTS = False
 # Flag to plot the 2D distribution of the correlation coefficient and the core transmission for each redshift value during the cross-correlation analysis
 PLOT_2D_DISTRIBUTION = False
 
-# ================
-# Files management
-# ================
+# =========================
+# Results files management
+# =========================
 
 # Path to the folder containing the figures
 FIGURES_FOLDER = "outputs/figures/"
 
 # Path to the folder containing the results
-RESULTS_FOLDER = "outputs/Ntot-20_J-0-1_main-run_all/"
+RESULTS_FOLDER = "outputs/results/"
 
-# Path to the folder containing the preliminary analysis results
+# Path to the spectra plots folder
+SPECTRA_PLOTS_FOLDER = FIGURES_FOLDER + "spectra/"
+
+# Path to the statistics plots folder
+STATISTICS_PLOTS_FOLDER = FIGURES_FOLDER + "statistics/"
+
+# Path to the sample statistics results folder
+SAMPLE_STATISTICS_FOLDER = FIGURES_FOLDER + "sample_statistics/"
+
+# Path to the physical analysis results folder
+PHYSICAL_ANALYSIS_FOLDER = FIGURES_FOLDER + "physical_analysis/"
+
+# Path to cross-correlation analysis results folder
+CROSS_CORRELATION_RESULTS_FOLDER = RESULTS_FOLDER + "cross_correlation/"
+
+# Path to cross-correlation analysis figures folder
+CROSS_CORRELATION_FIGURES_FOLDER = FIGURES_FOLDER + "cross-correlation/"
+
+# Path to the synthetic photometry analysis results folders
+PHOTOMETRY_ANALYSIS_FOLDER = RESULTS_FOLDER + "photometry/"
+PHOTOMETRY_FIGURES_FOLDER = FIGURES_FOLDER + "photometry/"
+
+# Path to the composite spectra folder built
+COMPOSITE_SPECTRA_FILE = RESULTS_FOLDER + "results/composite_spectra/composite_spectra.npz"
+COMPOSITE_SPECTRA_FIGURES_FOLDER = FIGURES_FOLDER + "composite_spectra/"
+
+# Path to the exported lists folder
+EXPORTED_LISTS_FOLDER = RESULTS_FOLDER + "exported_lists/"
+
+# Path to the file stocking the complete search sample table
+SEARCH_SAMPLE_TABLE_PATH = RESULTS_FOLDER + "samples/search_sample_table.parquet"
+
+
+# =========================
+# Data files management
+# =========================
+
+# Path to the folder containing the preliminary cross-correlation analysis results (by Pasquier)
 PRELIMINARY_DATA_PATH = "data/raw/preliminary/"
 
-# Path to the folder containing the visual inspection results
-VISUAL_INSPECTION_PATH = "data/raw/visual_inspection/"
+# Path to the folder containing the visual inspection results (by Pasquier)
+VISUAL_INSPECTION_PATH = "data/processed/visual_inspection/"
 
 # Path to the spectra data folder
 SPECTRA_DATA_FOLDER = "data/raw/spectra/"
 
+# Path to the DESI spectra folder
+DESI_SPECTRA_FOLDER = SPECTRA_DATA_FOLDER + "desi/"
+
 # Path to the PAQS spectra folder
-PAQS_SPECTRA_FOLDER = "data/raw/paqs_spectra/"
+PAQS_SPECTRA_FOLDER = SPECTRA_DATA_FOLDER + "paqs/"
 
 # Path to the magnitudes data folder
 MAGNITUDES_DATA_FOLDER = "data/raw/magnitudes/"
@@ -112,44 +152,11 @@ PHYSICAL_DATA_FOLDER = "data/raw/physical_data/"
 # Path to the image data folder
 IMAGE_DATA_FOLDER = "data/raw/images/"
 
-# Path to the spectra plots folder
-SPECTRA_PLOTS_FOLDER = RESULTS_FOLDER + "figures/spectra/"
-
-# Path to the statistics plots folder
-STATISTICS_PLOTS_FOLDER = RESULTS_FOLDER + "figures/statistics/"
-
-# Path to the sample statistics results folder
-SAMPLE_STATISTICS_FOLDER = RESULTS_FOLDER + "figures/sample_statistics/"
-
-# Path to the physical analysis results folder
-PHYSICAL_ANALYSIS_FOLDER = RESULTS_FOLDER + "figures/physical_analysis/"
-
 # Path to the synthetic profiles folder
 SYNTHETIC_PROFILES_FOLDER = "data/processed/synthetic_profiles/"
 
-# Path to cross-correlation analysis results folder
-CROSS_CORRELATION_RESULTS_FOLDER = RESULTS_FOLDER + "results/cross_correlation/"
-
-# Path to cross-correlation analysis figures folder
-CROSS_CORRELATION_FIGURES_FOLDER = RESULTS_FOLDER + "figures/cross-correlation/"
-
-# Path to the synthetic photometry analysis results folder
-PHOTOMETRY_ANALYSIS_FOLDER = RESULTS_FOLDER + "figures/photometry/"
-
-# Path to the composite spectra folder built
-COMPOSITE_SPECTRA_BUILT_FOLDER = RESULTS_FOLDER + "results/composite_spectra/"
-
-# Path to program evaluation results folder
-DEPENDECY_RESULTS_FOLDER = RESULTS_FOLDER +"figures/dependency/"
-
-# Path to the expected core transmissions file
-EXPECTED_CORE_TRANSMISSIONS_PATH = "data/processed/dependency/expected_core_transmissions.txt"
-
-# Path to the new candidates file
-NEW_CANDIDATES_PATH = RESULTS_FOLDER + "results/new_candidates.txt"
-
-# Path to the exported lists folder
-EXPORTED_LISTS_FOLDER = RESULTS_FOLDER + "results/exported_lists/"
-
 # Path to the composite spectra folder
 COMPOSITE_SPECTRA_FOLDER = "data/external/quasar_composite/"
+
+# Path to the spectroscopic data table file
+ATOMIC_DATA_TABLE_FILE = "data/external/spectroscopy/atom.dat"

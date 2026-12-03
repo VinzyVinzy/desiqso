@@ -1,0 +1,29 @@
+# Environnements
+.venv/
+.env
+
+# IDE
+.vscode/
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Logs
+*.log
+
+# OS
+.DS_Store
+
+# Données
+data/processed
+data/raw/images
+data/raw/magnitudes
+data/raw/paqs_spectra
+data/raw/physical_data
+data/raw/spectra
+
+# Outputs
+outputs/

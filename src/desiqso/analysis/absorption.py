@@ -4,7 +4,9 @@ This module contains functions to generate synthetic H₂ profiles using the Voi
 It contains the following functions:
 
 - `generate_h2_profile`: Generates a synthetic H₂ profile from a list of bands and a few parameters.
-- `wl_grid_const_speed`: Computes the wavelength grid for a constant speed profile.
+- `build_cnst_speed_wl_grid`: Computes the wavelength grid for a constant speed profile.
+- `compute_h2_absorption_masks`: Computes the masks for H₂ absorption features and rebin a provided synthetic profile.
+- `build_absorption_template`: Computes the absorption template of a spectrum for a given redshift of absorption and log(N_HI)
 """
 
 # Do not show numpy warnings (neccessary for the VoigtFit package)
@@ -20,14 +22,18 @@ import math
 import matplotlib.pyplot as plt
 import numpy as np
 import os
-from VoigtFit.funcs.voigt import Voigt, convolve_profile
+from scipy.interpolate import interp1d
+from scipy.signal import find_peaks
+from VoigtFit.funcs.voigt import (Voigt, convolve_profile,)
 from VoigtFit.container.lines import lineList
-from VoigtFit.utils.molecules import H2, energy_of_level
+from VoigtFit.utils.molecules import (H2, energy_of_level,)
 
 # Local imports
-from src.desiqso.config import SYNTHETIC_PROFILES_FOLDER, FIGURES_FOLDER, settings
-from src.desiqso.constants import C_KMS
-
+from src.desiqso.config import (ABSORPTION_FEATURE_THRESHOLD, CORE_ABSORPTION_FEATURE_THRESHOLD, FIGURES_FOLDER, settings, SYNTHETIC_PROFILES_FOLDER,)
+from src.desiqso.constants import (C_KMS, H2_LYMAN_WERNER_BANDS, NUMBER_OF_BANDS,)
+from src.desiqso.data.loader import load_composite_spectrum
+from src.desiqso.models.profile import (Profile, ProfileManager,)
+from src.desiqso.models.spectrum import SpectrumRecord
 
 # Function to synthetize an H₂ profile from a list of bands and a few parameters
 def generate_h2_profile(resolution_power : float = 2000., Ntot : float = 1e20, T_exc : list[float] = [100., 100.,100.,100.,100.,100.,100.,], Jmax : int = 1, b_param : float = 5., pixel_size : float = 5., save : bool = False, verbose : bool = True) -> tuple[np.ndarray, np.ndarray]:
@@ -183,7 +189,7 @@ def generate_h2_profile(resolution_power : float = 2000., Ntot : float = 1e20, T
         print(f"[INFO] Generating synthetic profile...\n")
 
     # Initalizing lambda0 and optical depth arrays
-    wavelength = wl_grid_const_speed(800, 1400, pixel_size)
+    wavelength = build_cnst_speed_wl_grid(800, 1400, pixel_size)
     tau = np.zeros_like(wavelength)
 
     # Loop on selected lines properties
@@ -257,7 +263,7 @@ def generate_h2_profile(resolution_power : float = 2000., Ntot : float = 1e20, T
     return wavelength, convolved_profile
 
 # Function to generate a wavelength grid with a pixel size constant in speed
-def wl_grid_const_speed(min_wl : float, max_wl : float, delta_v : float) -> np.ndarray:
+def build_cnst_speed_wl_grid(min_wl : float, max_wl : float, delta_v : float) -> np.ndarray:
     """
     Generate a wavelength grid with a pixel size constant in speed.
 
@@ -292,3 +298,179 @@ def wl_grid_const_speed(min_wl : float, max_wl : float, delta_v : float) -> np.n
 
     # Return the wavelength grid
     return wl_grid
+
+# Function to compute masks for H₂ absorption features and rebin synthetic profile
+def compute_h2_absorption_masks(wavelength : np.ndarray, redshift : float, profile : Profile, mask : np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """
+    Compute masks for H₂ absorption features from a synthetic profile.
+
+    This function loads a synthetic H₂ absorption profile (if not already
+    loaded), shifts it to the observed frame using the provided redshift,
+    and interpolates it onto the wavelength grid of the observed spectrum.
+    It then identifies wavelength regions within the Lyman-Werner band
+    where absorption features occur.
+
+    Two masks are produced:
+    - `mask_data`: pixels corresponding to any absorption feature.
+    - `mask_core`: pixels corresponding to the core of strong absorption
+      features.
+
+    :param wavelength: The wavelength grid of the observed spectrum.
+    :type wavelength: `np.ndarray`
+    :param redshift: The redshift of the observed spectrum.
+    :type redshift: `float`
+    :param profile: A list containing the wavelength and flux arrays of the synthetic H₂ profile.
+    :type profile: `list[np.ndarray, np.ndarray]`
+    :param mask: The mask array for the observed spectrum, provided by the SPARCL database.
+    :type mask: `np.ndarray`
+
+    :return: A tuple containing the two masks (`mask_data` and `mask_core`) and the rebinned 
+    synthetic H₂ profile.
+    :rtype: `tuple[np.ndarray, np.ndarray, np.ndarray]`
+    """
+
+    # ==============
+    # Initialization
+    # ==============
+
+    # Retrieve the wavelength and flux arrays for the current synthetic H₂ profile from the class
+    # attribute `_h2_profiles` that was loaded into memory
+    h2_synthetic_wavelength, h2_synthetic_flux = profile.wavelength, profile.flux
+
+    # Shift the synthetic H₂ profile to the current redshift value to account for the 
+    # cosmological redshift of the quasar and its potential associated absorption features
+    h2_synthetic_wavelength_obs = h2_synthetic_wavelength * (1. + redshift)
+
+    # Rebining the shifted synthetic H₂ profile to the observed wavelength grid of the spectrum
+    interpolation_function = interp1d(h2_synthetic_wavelength_obs, h2_synthetic_flux, bounds_error=False, fill_value=0.)
+    h2_synthetic_flux_rebinned = interpolation_function(wavelength)
+
+    # Determine the wavelength range for the current redshift value
+    min_wavelength = H2_LYMAN_WERNER_BANDS[0]*(1. + redshift)
+    max_wavelength = H2_LYMAN_WERNER_BANDS[1]*(1. + redshift)
+
+    # Selcting pixels in the Lyman-Werner region where there is an absorption feature in the 
+    # synthetic H₂ profile (i.e., where the flux is below `ABSORPTION_FEATURE_THRESHOLD`)
+    mask_data = (wavelength >= min_wavelength) & (wavelength <= max_wavelength) & (h2_synthetic_flux_rebinned < ABSORPTION_FEATURE_THRESHOLD)
+
+    # Same selction but for the core absorption features in the synthetic H₂ profile (i.e.,
+    # where the flux is below `CORE_ABSORPTION_FEATURE_THRESHOLD`)
+#    min_flux = np.min(h2_synthetic_flux)
+#    core_threshold = min_flux + CORE_ABSORPTION_FEATURE_THRESHOLD * (1 - min_flux)
+#    mask_core = (wavelength >= min_wavelength) & (wavelength <= max_wavelength) & (h2_synthetic_flux_rebinned < core_threshold)
+
+    # ==============
+    # Peak detection for core transmission mask
+    # ==============
+
+    # Find the peaks in the synthetic H₂ profile using the scipy module
+    peaks, _ = find_peaks(1-h2_synthetic_flux_rebinned[mask_data])
+    # Convert the indices to the observed wavelength grid
+    peaks = np.where(mask_data)[0][peaks]
+    # Initialize a list to store the selected peaks and the current group, to only keep the 
+    # deepest absorption features of each groups
+    selected_peaks = []
+    current_group = [peaks[0]]
+    # Convert the absorption flux into a signal
+    signal = 1 - h2_synthetic_flux_rebinned
+    # Loop on found peaks
+    for p in peaks[1:]:
+        # If the peak is within 20 pixels of the previous peak, add it to the group
+        if abs(p - current_group[-1]) < 20:
+            current_group.append(p)
+        # Else, select the peak with the highest signal
+        else:
+            best = max(current_group, key=lambda x: signal[x])
+            selected_peaks.append(best)
+            # Reset the current groupe
+            current_group = [p]
+    # Compute the peak with the highest signal of the last group
+    best = max(current_group, key=lambda x: signal[x])
+    selected_peaks.append(best)
+    # Convert the list to an array and only keep the deepest absorption features
+    selected_peaks = np.array(selected_peaks)[:NUMBER_OF_BANDS]
+        
+    # Setting the width of the absorption feature to 10 pixels
+    line_width = 20
+    # Initiaizing the the mask for the core absorption features
+    mask_core = np.zeros_like(wavelength, dtype=bool)
+    # Computing core mask for each line
+    for peak_idx in selected_peaks:
+        # Computing the local mask
+        local_mask = (wavelength >= wavelength[max(0, peak_idx - line_width)]) & (wavelength <= wavelength[peak_idx + line_width])
+        # Retrieving the corresponding flux array and its minimum
+        local_flux = h2_synthetic_flux_rebinned[local_mask]
+        local_min = np.min(local_flux)
+        # Defining the local threshold for the core absorption feature
+        local_threshold = local_min + CORE_ABSORPTION_FEATURE_THRESHOLD * (1 - local_min)
+        # Updating the core mask with the local mask where the flux is below the local threshold
+        mask_core |= local_mask & (h2_synthetic_flux_rebinned < local_threshold)
+    
+    # ==============
+    # Final masking
+    # ==============
+
+    # Retrieve the mask retrieved from the SPARCL database to the synthetic H₂ profile and the spectrum itself
+    # and apply it to the other mask
+    mask_pix_ok = mask == 0
+    mask_data = np.logical_and(mask_data, mask_pix_ok)
+    mask_core = np.logical_and(mask_core, mask_pix_ok)
+
+    # Return the masks and the rebinned synthetic H₂ profile
+    return mask_data, mask_core, h2_synthetic_flux_rebinned
+
+# Function to compute the absorption template of a spectrum for a given redshift of absorption and log(N_HI)
+def build_absorption_template(spectrum : SpectrumRecord, zabs : float, lognhi : float) -> tuple[np.ndarray, np.ndarray]:
+    """
+    This function computes the absorption template of the provided spectrum for a given redshift of absorption and `log(N_HI)`. The absorption template is the composite spectrum rescaled to the provided spectrum, multiplied by the Lyman-alpha and Lyman-beta templates computed from `log(N_HI)`, and the first available H₂ `Profile`.
+
+    Parameters:
+        spectrum (SpectrumRecord): The spectrum to use for building the absorption template.
+        zabs (float): The absorption redshift to use for building the absorption template.
+        lognhi (float): The `log(N_HI)` to use for building the absorption template.
+    Returns:
+        tuple[np.ndarray, np.ndarray]: A tuple containing: the rescaled absorption template corresponding to the spectrum on the same wavelength grid, and the model continuum on the same wavelength grid (the composite spectrum rescaled).
+    """
+
+    # Loading the H2 absorption template
+    ProfileManager.load_all(verbose=False)
+    profile = ProfileManager.all_profiles()[0].get_complete_profile()
+    # Loading the composite spectrum
+    composite_wave, composite_flux = load_composite_spectrum()
+
+    # Lyman alpha and beta physical parameters
+    l0_alpha = 1215.6701    
+    f_alpha = 0.4164        
+    gamma_alpha = 6.265e8
+    l0_beta = 1025.7223
+    f_beta = 0.07912
+    gamma_beta = 1.897e8 
+    b_cms = 20. * 1e5
+
+    # Compute the rest-frame wavelength and flux of the spectrum
+    wave = spectrum.wavelength
+    wave_rest = wave / (1 + spectrum.redshift)
+    flux = spectrum.flux * (1 + spectrum.redshift)
+
+    # Loading the H2 absorption template
+    _, _, h2_transmission = compute_h2_absorption_masks(wave, zabs, profile, spectrum.mask)
+    # Using the composite spectrum to estimate the continuum level
+    continuum_interp = interp1d(composite_wave, composite_flux, bounds_error=False, fill_value=np.nan)
+    continuum = continuum_interp(wave/(1. + spectrum.redshift))
+    # Compute the DLA transmission using the Voigt profile for Lyman-alpha and Lyman-beta
+    NHI = 10 ** lognhi
+    tau_alpha = Voigt(wave, l0_alpha, f_alpha, NHI, b_cms, gamma_alpha, z=zabs)
+    tau_beta = Voigt(wave, l0_beta, f_beta, NHI, b_cms, gamma_beta, z=zabs)
+    dla_transmission = np.exp(-(tau_alpha+tau_beta))
+    # Building the absorption model by accounting for the different components
+    model_flux = (continuum * h2_transmission * dla_transmission)
+
+    # Rescaling the model
+    resc_mask_1 = (wave_rest >= 1050) & (wave_rest <= 1150) & np.isfinite(flux) & np.isfinite(continuum) & (continuum > 0) & (flux > 0)
+    resc_mask = resc_mask_1 & (flux > np.percentile(flux[resc_mask_1], 90))
+    resc_factor = np.nanmedian(continuum[resc_mask] / flux[resc_mask])
+    resc_model_flux = model_flux / resc_factor
+    resc_continuum = continuum / resc_factor
+
+    # Returning the rescaled absorption model flux and continuum to the calling function
+    return (resc_model_flux, resc_continuum)

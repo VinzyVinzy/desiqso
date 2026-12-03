@@ -4,7 +4,7 @@ It allows the user to visualize the best-fit profiles and the corresponding spec
 check the quality of the results.
 
 This module contains the following functions:
-- `plot_spectrum`: Plot a single spectrum with its best-fit profile.
+- `plot_spectrum_from_row`: Plot a single spectrum with its best-fit profile.
 - `plot_spectra`: Plot multiple spectra with their best-fit profiles, based on the cross-correlation 
 analysis results and the selected mode of selection.
 """
@@ -15,20 +15,22 @@ import matplotlib.pyplot as plt
 from math import log10
 import os
 import pandas as pd
+from scipy.integrate import trapezoid
 from tqdm import tqdm
 
 # Local imports
-from src.desiqso.analysis.absorption_masks import compute_h2_absorption_masks
+from src.desiqso.analysis.absorption import (compute_h2_absorption_masks, build_absorption_template,)
 from src.desiqso.config import (SPECTRA_PLOTS_FOLDER, MULTIPLY_BY_CONTINUUM, settings)
 from src.desiqso.constants import (ColNames, COLUMN_FILE_LABELS, Modes,)
 from src.desiqso.data.loader import load_spectrum_from_filename
 from src.desiqso.models.dataset import AnalysisResults
 from src.desiqso.models.profile import ProfileManager
 from src.desiqso.models.spectrum import SpectrumRecord
+from src.desiqso.results import CONF_ZABS_LOGNHI
 from src.desiqso.utils.helpers import compute_grade
 
-# Function plotting a spectrum
-def plot_spectrum(row : pd.Series, folderpath : str, record : SpectrumRecord = None, output_folder : str  =None) -> None :
+# Function plotting a spectrum from a row (pd.Series)
+def plot_spectrum_from_row(row : pd.Series, folderpath : str, record : SpectrumRecord = None, output_folder : str  =None) -> None :
     """
     Plot the spectrum of a DESI quasar given a `SpectrumRecord` instance.
 
@@ -166,7 +168,7 @@ def plot_spectrum(row : pd.Series, folderpath : str, record : SpectrumRecord = N
     # Closing plot
     plt.close(fig)
 
-# Function plotting all spectra
+# Function plotting all spectra with the provided parameters
 def plot_spectra(mode : str = Modes.ALL, thresholds_dict : dict = {}) -> None:
     """
     Function plotting multiple spectra. It loads the cross-correlation analysis results, loads the 
@@ -200,8 +202,52 @@ def plot_spectra(mode : str = Modes.ALL, thresholds_dict : dict = {}) -> None:
     for _, row in tqdm(table.iterrows(), total=len(table), desc="Plotting valid spectra", unit="spectra"):
 
         # Plotting the spectrum using the dedicated function, without showing the plot
-        plot_spectrum(row, folderpath)
+        plot_spectrum_from_row(row, folderpath)
 
     # Inform user
     print("[INFO] All valid spectra have been successfully plotted.\n")
-    
+
+# Function to plot all of the confirmed spectra with their manually fitted absorption template
+def plot_all_confirmed_spectra() -> None:
+    """
+    This function plots the spectrum with the fitted absorption template for each system of the visually confirmed sample.
+    """
+
+    # Looping over the confirmed systems to plot them with their absorption models
+    for filename, zabs, lognhi in CONF_ZABS_LOGNHI:
+
+        # Loading the spectrum
+        spectrum = load_spectrum_from_filename(filename)
+        wave = spectrum.wavelength
+        wave_rest = wave / (1 + spectrum.redshift)
+        flux = spectrum.flux * (1 + spectrum.redshift)
+
+        # Computing the continuum and the model flux
+        norm_model_flux, norm_continuum = build_absorption_template(spectrum, zabs, lognhi)
+
+        # Computing the leaking Lyman-alpha fraction
+        wave_abs = wave / (1 + zabs)
+        mask_lya_1 = (wave_abs > 1150) & (wave_abs < 1250) 
+        mask_lya = mask_lya_1 & (norm_model_flux < .05 * max(norm_continuum[mask_lya_1]))
+        flux_integral = trapezoid(flux[mask_lya], wave[mask_lya])
+        continuum_integral = trapezoid(norm_continuum[mask_lya], wave[mask_lya])
+        f_leak = flux_integral / continuum_integral if flux_integral > 0 else 0.
+
+        # Plotting the spectrum with the absorption template, as well as some info
+        fig, ax = plt.subplots(figsize=(12, 6))
+        mask = (wave_rest >= 1000) & (wave_rest <= 1250)
+        ax.plot(wave_rest[mask], flux[mask], color="k", lw=.8, alpha=.3)
+        ax.plot(wave_rest[mask], convolve(flux[mask], Gaussian1DKernel(3)), color="black", lw=1., alpha=.8)
+        ax.plot(wave_rest[mask], norm_continuum[mask], color="blue", ls="--", lw=1.5)
+        ax.plot(wave_rest[mask], norm_model_flux[mask], color="red", lw=1.2)
+        ax.fill_between(wave_rest, norm_model_flux, flux, where=mask_lya, color="red", alpha=.4, interpolate=True)
+        ax.text(0.05, 0.9, rf"{filename[5:-5]}, $z_\mathrm{{abs}}={zabs:.4f}$, $\log_{{10}}(N_\mathrm{{H I}})={lognhi:.2f}$, $f_\mathrm{{leak}}={f_leak:.2f}$", fontsize=10, transform=ax.transAxes)
+        ax.set_xlim(1000, 1250)
+        ax.set_xlabel(r"Rest-frame wavelength ($\AA$)")
+        ax.grid(True, alpha=.3)
+        plt.tight_layout()
+        plt.show(block=True)
+        plt.close(fig)
+
+    # Return to the calling function
+    return

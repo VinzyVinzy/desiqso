@@ -1,17 +1,19 @@
-# Variables
-POETRY = poetry
-PYTHON = python
-PYTHON_VERSION = 3.12
-DESIQSO = src/desiqso
-DEBUG = src/debug
+# =============
+# Configuration
+# =============
 
-# =================
-# Project commands
-# =================
+POETRY := poetry
+PYTHON_VERSION := 3.12
+PYTHON := $(POETRY) run python
+DESIQSO := src/desiqso
+DEBUG := src/debug
 
-# Reset project command
-reset:
-	$(POETRY) env remove --all
+# ==================
+# Project management
+# ==================
+
+# Initial project setup
+setup:
 	$(POETRY) env use $(PYTHON_VERSION)
 	$(POETRY) install
 
@@ -19,67 +21,118 @@ reset:
 install:
 	$(POETRY) install
 
-# ================
-# Utility commands
-# ================
+# Completely reset the Poetry environment
+reset:
+	$(POETRY) env remove --all
+	$(POETRY) env use $(PYTHON_VERSION)
+	$(POETRY) install
 
-# Run the test code
+# =========
+# Utilities
+# =========
+
+# Run test code
 test:
 	$(PYTHON) $(DESIQSO)/utils/test.py
 
+# ========
+# Debuging
+# ========
 
-# ================
-# Runner commands
-# ================
-
-# Debug analysis command
-run-debug:
+.PHONY: debug
+debug:
 	$(PYTHON) $(DEBUG)/run_debug.py
 
-# Spectra loader command
+# ================
+# Data acquisition 
+# ================
+
+.PHONY: download
 download:
 	$(PYTHON) $(DESIQSO)/pipelines/run_download.py
 
-# Generate synthetic profiles command
+# =================================
+# Data processing and visualization
+# =================================
+
+.PHONY: generate-synthetic-profiles plot-spectra spectra-stacker
+
 generate-synthetic-profiles:
 	$(PYTHON) $(DESIQSO)/pipelines/run_synthetic_profiles.py
 
-# Spectra plotter command
 plot-spectra:
 	$(PYTHON) $(DESIQSO)/pipelines/run_spectra_plotter.py
 
-# Stacked spectra plotter command
 spectra-stacker:
 	$(PYTHON) $(DESIQSO)/pipelines/run_spectra_stacker.py
 
-# Statistics analysis command
+# ====================
+# Statistical analysis
+# ====================
+
+.PHONY: plot-statistics sample-statistics
+
 plot-statistics:
 	$(PYTHON) $(DESIQSO)/pipelines/run_statistics_plotter.py
 
-# Program evolution command
-dependencies-analysis:
-	$(PYTHON) $(DESIQSO)/pipelines/run_dependency.py
-
-# Sample statistics command
 sample-statistics:
 	$(PYTHON) $(DESIQSO)/pipelines/run_sample_statistics.py
 
-# Run mock analysis command
-run-mock-analysis:
-	$(PYTHON) $(DESIQSO)/pipelines/run_mock_analysis.py
+# ===================
+# Scientific analysis
+# ===================
 
-# Run completeness analysis command
+.PHONY: completeness-analysis physical-analysis export-results run-analysis
+
 completeness-analysis:
 	$(PYTHON) $(DESIQSO)/pipelines/run_completeness.py
 
-# Run physical analysis command
 physical-analysis:
 	$(PYTHON) $(DESIQSO)/pipelines/run_physical_analysis.py
 
-# Export analysis results command
+run-analysis:
+	$(PYTHON) $(DESIQSO)/pipelines/run_analysis.py
+
+# ======
+# Export
+# ======
+
+.PHONY: export-results
 export-results:
 	$(PYTHON) $(DESIQSO)/pipelines/run_export.py
 
-# Run analysis command
-run-analysis:
-	$(PYTHON) $(DESIQSO)/pipelines/run_analysis.py
+# ====
+# Help
+# ====
+
+.PHONY: help
+
+help:
+	@echo "Available project commands:"
+	@echo ""
+	@echo "Project management:"
+	@echo "  make setup                     Initialise project"
+	@echo "  make install                   Install dependencies"
+	@echo "  make reset                     Reset Poetry environment"
+	@echo ""
+	@echo "Utilities:"
+	@echo "  make test                      Run tests"
+	@echo "  make run-debug                 Run debug analysis"
+	@echo ""
+	@echo "Data processing:"
+	@echo "  make download                  Download spectra"
+	@echo "  make generate-synthetic-profiles"
+	@echo "  make plot-spectra"
+	@echo "  make spectra-stacker"
+	@echo ""
+	@echo "Scientific analysis:"
+	@echo "  make plot-statistics"
+	@echo "  make sample-statistics"
+	@echo "  make dependencies-analysis"
+	@echo "  make run-mock-analysis"
+	@echo "  make completeness-analysis"
+	@echo "  make physical-analysis"
+	@echo "  make run-analysis"
+	@echo ""
+	@echo "Export:"
+	@echo "  make export-results"

@@ -1,4 +1,4 @@
-# DESI Quasar Analysis Pipeline
+# DESI Quasar Analysis Pipeline (v0.2.1)
 
 A pipeline to identify and analyze proximate absorption systems in quasar spectra from DESI data.
 

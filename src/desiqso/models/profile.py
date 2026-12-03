@@ -12,7 +12,6 @@ from typing import Dict
 
 # Local imports
 from src.desiqso.config import (SYNTHETIC_PROFILES_FOLDER, USE_BASIC_SYNTHETIC_PROFILES,)
-from src.desiqso.data.synthetic_profiles import generate_h2_profile
 from src.desiqso.utils.helpers import (get_profile_characteristics, compute_excitation_temperature,)
 
 # Class containing all profiles for easier access
@@ -211,6 +210,9 @@ class Profile:
         :return: A `Profile` instance corresponding to the synthetic profile.
         :rtype: Profile
         """
+
+        # Importing the needed function
+        from src.desiqso.analysis.absorption import generate_h2_profile
 
         # Computing the excitation temperature for all the rotational levels
         T_exc = compute_excitation_temperature(T_exc0)

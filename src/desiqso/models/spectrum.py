@@ -122,7 +122,7 @@ class SpectrumRecord:
         region_snr = (self.wavelength >= SNR_ESTIMATION_RANGE[0]*(1.+self.redshift)) & (self.wavelength <= SNR_ESTIMATION_RANGE[1]*(1.+self.redshift))
         # Compute (if possible) signal to noise ration (SNR) in the SNR estimation region using 
         # the flux and error arrays
-        if self.flux[region_snr].size == 0 or self.err[region_snr].size == 0:
+        if self.flux[region_snr].size == 0 or self.err[region_snr].size == 0 or np.all(self.flux[region_snr] == 0):
             # Return nan if the region is empty
             return np.nan
         # Else, compute SNR normally and proceed with the analysis

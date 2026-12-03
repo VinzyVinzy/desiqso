@@ -9,7 +9,7 @@ import os
 from tqdm import tqdm
 
 # Local imports
-from src.desiqso.config import SPECTRA_DATA_FOLDER
+from src.desiqso.config import DESI_SPECTRA_FOLDER
 
 # Function to check that all the quasar spectra are correctly downloaded
 def check_spectra_downloaded() -> None:
@@ -26,9 +26,9 @@ def check_spectra_downloaded() -> None:
     bad_files = {}
 
     # Loop on the spectra files
-    for filename in tqdm([file for file in os.listdir(SPECTRA_DATA_FOLDER) if file.endswith(".fits")], desc="Checking spectra", unit="spectra"):
+    for filename in tqdm([file for file in os.listdir(DESI_SPECTRA_FOLDER) if file.endswith(".fits")], desc="Checking spectra", unit="spectra"):
         # Creating the file path to the `.fits` file
-        file_path = os.path.join(SPECTRA_DATA_FOLDER, filename)
+        file_path = os.path.join(DESI_SPECTRA_FOLDER, filename)
         # Checking if there are missing fields in the `.fits` file
         missing = check_fits_file(file_path)
         # If there are missing fields, add them to the dictionnary

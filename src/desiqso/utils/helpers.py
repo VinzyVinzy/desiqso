@@ -1,28 +1,18 @@
 """
-This module contains utility functions used in the project.
-
-Currently, it contains the following functions:
-- `normalize(x: np.ndarray)`: normalizes an array using the min-max normalization.
-- `get_profile_characteristics(filename: str)`: retrieves the characteristics of a synthetic profile from its filename.
-- `parse_cell(x)`: parses a cell from a `pd.DataFrame` object.
-- `compute_grade(J_core_transmissions: list[float])`: computes the grade of a synthetic profile using its core transmissions.
-- `_is_valid_continuum(continuum: float)`: checks if a given value is a valid continuum value.
-- `compute_relative_speed(z_abs: float, z_qso: float)`: computes the relative speed between two redshifts.
-- `_is_valid(row: pd.Series)`: checks if a row in a `pd.DataFrame` object is associated with a valid spectrum.
-- `compute_column_weights(table: pd.DataFrame, column: str)`: computes the weights for a given column in a table.
-- `compute_excitation_temperature(T_exc0: float)`: computes the excitation temperature for each rotational level from the ground level.
-- `compute_legacy_magnitude(flux: pd.Series, mw_transmission: pd.Series)`: computes the magnitude from a flux.
-- `compute_constant_continuum(wavelength: np.ndarray, flux: np.ndarray, err: np.ndarray, redshift: float)`: computes a constant continuum level from a spectrum.
+This module contains utility functions used in all of the project.
 """
 
 # Importing necessary libraries
 import ast
+from astropy.coordinates import Angle
+import astropy.units as u
 import numpy as np
 import pandas as pd
 
 # Local imports
 from src.desiqso.config import (CORE_TRANSMISSION_THRESHOLD, SNR_THRESHOLD, CORRELATION_PARAM_THRESHOLD,)
-from src.desiqso.constants import (H2_LYMAN_WERNER_BANDS, C_KMS, ColNames,)
+from src.desiqso.constants import (C_KMS, Categories, Col, ColNames, H2_LYMAN_WERNER_BANDS,)
+from src.desiqso.data.sample import load_search_sample_table
 
 # Utility function to normalize an array using the min-max normalization
 def normalize(x : np.ndarray) -> np.ndarray:
@@ -228,3 +218,74 @@ def compute_constant_continuum(wavelength : np.ndarray, flux : np.ndarray, err :
         return np.nan
     
     return continuum_value
+
+# Utility function to compute the SMC Bar extinction curve for a given wavelength grid
+def smc_extinction_curve(wave : u.Quantity) -> np.ndarray:
+    """
+    Compute the SMC Bar extinction curve using the Fitzpatrick & Massa (1990 - FM90) parametrisation with Gordon+03 SMC Bar reported mean parameters.
+
+    Parameters:
+       wavelength (astropy.units.Quantity): Rest-frame wavelength grid on which to compute the extinction curve.
+    
+    Returns:
+        tau (np.ndarray): Extinction curve A(lambda)/A(V) computed.
+    """
+
+    # Convert the wavelengths to inverse microns
+    x = (1. / wave).to(1. / u.micron).value
+
+    # SMC Bar parameters (Gordon+03)
+    x0      = 4.600
+    gamma   = 1.000
+    c1      =-4.959
+    c2      = 2.264
+    c3      = 0.389
+    c4      = 0.461
+    rv      = 2.740
+
+    # Drude profile to reproduce the 2175Å bump
+    dx = x**2 / ((x**2 - x0**2)**2 + x**2 * gamma**2)
+
+    # Far-UV curvature
+    fx = np.zeros_like(x)
+    mask_fuv = x > 5.9
+    fx[mask_fuv] = (0.5392 * (x[mask_fuv] - 5.9)**2 + 0.05644 * (x[mask_fuv] - 5.9)**3)
+
+    # FM90 parametrisation
+    tau_fm = (c1 + c2*x + c3*dx + c4*fx) / rv + 1.
+
+    # Infrared extension
+    x_join = 2.269
+    tau_ir = 1.11 * 1.415 * (x / x_join)**1.7
+    # Normalisation at the junction
+    idx = np.argmin(np.abs(x - x_join))
+    norm = tau_fm[idx] / tau_ir[idx]
+
+    # Combine optical/UV and infrared extinction curves before returning
+    tau = np.where(x > x_join, tau_fm, tau_ir*norm)
+    return tau
+
+# Utility function to print a ready to use LaTeX table from our results to use in the paper
+def make_results_table_latex() -> None:
+    """
+    This function prints a ready to use LaTeX table from our results to use in the paper. It retrieves the relevant data from the `search_sample` table and formats it into a LaTeX table format.
+    """
+
+    # Loading the data and selecting only the confirmed and unsure candidates
+    data = load_search_sample_table()
+    cand = data[data[Col.CATEGORY].isin([Categories.CONFIRMED, Categories.UNSURE])]
+    # Looping over the table rows and printing the relevant information in LaTeX format
+    for _, row in cand.iterrows():
+        ra_h, ra_m, ra_s = Angle(row[Col.RA], unit="deg").hms
+        dec_d, dec_m, dec_s = Angle(row[Col.DEC], unit="deg").dms
+        ra_str = f"{int(ra_h):02d}:{int(ra_m):02d}:{abs(ra_s):05.2f}"
+        sign = "+" if row[Col.DEC] >= 0 else "-"
+        dec_str = f"{sign}{int(abs(dec_d)):02d}:{int(abs(dec_m)):02d}:{abs(dec_s):05.2f}"
+        rel_str = f"{"+" if row[Col.REL_SPEED] >= 0 else "-"}{abs(row[Col.REL_SPEED]):07.2f}"
+        if row[Col.CATEGORY] == Categories.CONFIRMED:
+            print(f"\t{ra_str} & {dec_str} & {row[Col.QSO_Z]:.3f} & {row[Col.Z]:.3f} & {rel_str} & {row[Col.LOG_N_HI]} & {row[Col.F_LEAK]:.3f} & A"+" \\\\")
+        else:
+            print(f"\t{ra_str} & {dec_str} & {row[Col.QSO_Z]:.3f} & {row[Col.Z]:.3f} & {rel_str} & 00.0 & 0.000 & B"+" \\\\")
+
+    # Returning to the calling function
+    return
