@@ -3,8 +3,8 @@
 # =============
 
 POETRY := poetry
-PYTHON_VERSION := 3.12
-PYTHON := $(POETRY) run python
+PYTHON_VERSION := python3
+PYTHON := $(POETRY) run python3
 DESIQSO := src/desiqso
 DEBUG := src/debug
 
@@ -14,6 +14,7 @@ DEBUG := src/debug
 
 # Initial project setup
 setup:
+	$(POETRY) config virtualenvs.in-project true
 	$(POETRY) env use $(PYTHON_VERSION)
 	$(POETRY) install
 
@@ -24,6 +25,7 @@ install:
 # Completely reset the Poetry environment
 reset:
 	$(POETRY) env remove --all
+	$(POETRY) config virtualenvs.in-project true
 	$(POETRY) env use $(PYTHON_VERSION)
 	$(POETRY) install
 
@@ -93,6 +95,9 @@ physical-analysis:
 run-analysis:
 	$(PYTHON) $(DESIQSO)/pipelines/run_analysis.py
 
+run-cog:
+	$(PYTHON) $(DESIQSO)/pipelines/run_curve_of_growth.py
+
 # ======
 # Export
 # ======
@@ -128,7 +133,7 @@ help:
 	@echo "Scientific analysis:"
 	@echo "  make plot-statistics"
 	@echo "  make sample-statistics"
-	@echo "  make dependencies-analysis"
+	@echo "  make run-cog"
 	@echo "  make run-mock-analysis"
 	@echo "  make completeness-analysis"
 	@echo "  make physical-analysis"

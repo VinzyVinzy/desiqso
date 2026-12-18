@@ -19,27 +19,25 @@ from src.desiqso.models.dataset import AnalysisResults
 from src.desiqso.models.profile import ProfileManager
 
 # Short function to plot the evolution of the completness and purity with the total H₂ column density
-def TotColDensity_CompletPurity() -> None:
+def col_density_vs_completeness() -> None:
     """
-    This function plots from manually inputed values the evolution of the purity and completeness of our detected systems from the mock spectra analysis.
+    This function plots from manually inputed values the evolution of the false detection rate (FDR) and completeness of our detected systems from the mock spectra analysis.
     """
 
     # Updating the plot settings
     plt.rcParams.update(**settings)
 
     # Lists of data to plot
-    densities=[18,18.5,19,19.5,20,20.5]
-    purities=[27.27,41.67,75.00,98.34,99.08,99.01]
-    completenesses=[0.30,0.50,2.70,47.50,97.20,99.90]
+    densities=[18, 18.5, 19, 19.5, 20, 20.5]
+    completenesses=[0.40,0.50,3.00,46.90,97.60,99.90]
 
     # Basic plot of the data
     _, ax = plt.subplots(figsize=(10, 8))
-    ax.plot(densities, completenesses, color="blue", label=r"Completeness $\mathcal{C}$", marker="o", linestyle="-")
-    ax.plot(densities, purities, color="green", label=r"Purity $\mathcal{P}$", marker="o", linestyle="-")
-    ax.set_xlabel(r"$\log_{10}\left(\frac{N(H_2)}{\mathrm{cm}^{-2}}\right)$")
-    ax.set_ylabel("Percentage (%)")
-    ax.legend(loc="lower right")
-    ax.grid(True, alpha=0.3)
+    ax.tick_params(axis="x", top=True, which="both")
+    ax.plot(densities, completenesses, color="blue", marker="o", linestyle="-")
+    ax.set_xlabel(r"$\log_{10}\left(N(H_2) / \mathrm{cm}^{-2}\right)$", fontsize=16)
+    ax.set_ylabel(r"$\mathcal{C}$ (%)", fontsize=16)
+    #ax.grid(True, alpha=0.3)
 
     # Freezing the window to allow screenshots
     plt.show(block=True)
@@ -132,13 +130,18 @@ def plot_velocity_offset_dist() -> None:
     This function plots the velocity offset between the emission and absorption redshifts for all the spectra in our confirmed, unsure and rejected subsamples. Also plots the distribution histogram presented in Noterdaeme+19 for comparaison.
     """
 
-    # Loading the data
-    AnalysisResults.load_results()
     # Retrieving the data relevent to each category
-    candidates = AnalysisResults.results_survey(thresholds_dict={ColNames.SNR:(3.0, None), ColNames.QSO_Z:(2.6, None), ColNames.CORR_PARAM:(0.43, None)})
-    rejected = candidates[candidates[ColNames.CATEGORY] == Categories.REJECTED].copy()
-    confirmed = candidates[candidates[ColNames.CATEGORY] == Categories.CONFIRMED].copy()
-    unsure = candidates[candidates[ColNames.CATEGORY] == Categories.UNSURE].copy()
+    data = load_search_sample_table()
+    cand = data[data[Col.CATEGORY] != Categories.OTHER].copy()
+    # Creating the velocity offset bins for the histograms
+    bins_v = np.histogram_bin_edges(cand[Col.REL_SPEED], bins=10)
+    # Extracting the data for each category
+    plot_data, labels, colors = [], [r"Confirmed", r"Unsure", r"Rejected"], ["green", "orange", "red"]
+    for category in list(Categories)[:-1]:
+        cat_data = cand[cand[Col.CATEGORY] == category].copy()
+        plot_data.append(cat_data[Col.REL_SPEED])
+
+
     # Data from Noterdaeme+19
     Not19 = [-2250, -2250,
              -1750, -1750, -1750, -1750, 
@@ -151,23 +154,22 @@ def plot_velocity_offset_dist() -> None:
              ]
 
     # Updating the plotting settings
+    settings['xtick.top'] = True
     plt.rcParams.update(**settings)
     fig, ax = plt.subplots(figsize=(10,8))
 
     # Plotting the distribution histogram
-    bins_v = np.histogram_bin_edges(candidates[ColNames.REL_SPEED], bins=10)
-    ax.hist(confirmed[ColNames.REL_SPEED], bins=bins_v, histtype="step", linewidth=3., label=rf"Confirmed ($N={len(confirmed)}$)", color="green")
-    ax.hist(unsure[ColNames.REL_SPEED], bins=bins_v, histtype="step", linewidth=2., label=rf"Unsure ($N={len(unsure)}$)", color="orange")
-    ax.hist(rejected[ColNames.REL_SPEED], bins=bins_v, histtype="step", linewidth=1., label=rf"Rejected ($N={len(rejected)}$)", color="red")
-    ax.hist(Not19, bins=bins_v, histtype="step", linewidth=1., label=rf"Noterdaeme+19 ($N={len(Not19)}$)", color="black")
+    ax.hist(plot_data, bins=bins_v, stacked=True, histtype="stepfilled", lw=1.5, label=labels, edgecolor="black", facecolor=colors, alpha=.5)
+    # Plotting the distribution histogram from Noterdaeme+19
+    ax.hist(Not19, bins=bins_v, histtype="step", hatch="///", lw=1., label=rf"Noterdaeme et al. 2019", color="black", alpha=.5)
     # Formatting and displaying the plot
-    ax.legend(fontsize=10)
-    ax.set_yscale("log")
-    ax.set_xlabel(r"Velocity offset $\Delta v$ (km/s)")
-    ax.set_ylabel(r"Number of spectra (log-scale)")
-    ax.grid(True, alpha=0.3)
+    ax.legend(frameon=False)
+    ax.set_yscale("linear")
+    ax.set_xlabel(r"$\Delta v\,(\mathrm{km.s}^{-1}$)")
+    ax.set_ylabel(r"Number of spectra")
     plt.show(block=True)
     plt.close(fig)
+
     # Returning to the calling function
     return
 
@@ -180,11 +182,11 @@ def didactic_mock_spectra() -> None:
     # Choosing a random high SNR spectrum from the parent sample, with a fixed seed
     data = load_search_sample_table()
     table = data[(data[Col.SNR] > 15) & (data[Col.CATEGORY] == Categories.OTHER)].copy()
-    row = table.sample(n=1, random_state=0)
+    row = table.sample(n=1, random_state=42)
     filename = row[ColNames.FILENAME].values[0]
     # Loading the spectrum and the synthetic H₂ profile
     spectrum = load_spectrum_from_filename(filename)
-    ProfileManager.load_all()
+    ProfileManager.load_all(verbose = False)
     profile = ProfileManager.all_profiles()[0]
     continuum_level = spectrum.continuum
     mask_data, _, flux_rebinned = compute_h2_absorption_masks(spectrum.wavelength, row[ColNames.QSO_Z].values[0], profile, spectrum.mask)
@@ -196,7 +198,6 @@ def didactic_mock_spectra() -> None:
     ax2:plt.Axes = ax[2]
     # Plotting the base high SNR spectrum
     ax0.plot(spectrum.wavelength/(1+spectrum.redshift), spectrum.flux, color="k", alpha=0.8, label=rf"Base spectrum ($S/N={spectrum.snr:.2f}$)")
-    ax0.plot(spectrum.wavelength/(1+spectrum.redshift), spectrum.model, color="r", alpha=0.5, label=rf"Continuum model from DESI")
     ax0.set_ylim(min(spectrum.flux[mask_data])-1, max(spectrum.flux[mask_data])+5)
     ax1.set_ylim(min(spectrum.flux[mask_data])-1, max(spectrum.flux[mask_data])+5)
     ax2.set_ylim(min(spectrum.flux[mask_data])-1, max(spectrum.flux[mask_data])+5)
@@ -219,21 +220,22 @@ def didactic_mock_spectra() -> None:
     # Plotting the noisy spectrum with H₂ absorption features
     ax2.plot(spectrum.wavelength/(1+spectrum.redshift), spectrum.flux, color="k", alpha=0.8, label=rf"Noisy spectrum injected with synthetic $\mathrm{{H}}_2$ profile ($S/N={spectrum.snr:.2f}$)")
     ax2.plot(spectrum.wavelength/(1+spectrum.redshift), flux_rebinned*continuum_level, color="b", alpha=0.5, label=rf"Injected synthetic $\mathrm{{H}}_2$ profile ($\log_{{10}}(N(H_2)/\mathrm{{cm}}^{{-2}})=20.0$)")
-    ax2.set_ylabel(r"$f_{\lambda_{\mathrm{obs}}}\ [10^{-17}\ erg\ s^{-1}\ cm^{-2}\ \AA^{-1}]$")
-    ax2.set_xlabel(r"Restframe wavelength $\lambda_{\mathrm{rest}}$ ($\AA$)")
+    ax2.set_ylabel(r"$f_{\lambda_{\mathrm{obs}}}\ [10^{-17}\ erg\ s^{-1}\ cm^{-2}\ \AA^{-1}]$", fontsize=18)
+    ax2.set_xlabel(r"Restframe wavelength $\lambda_{\mathrm{rest}}$ ($\AA$)", fontsize=18)
 
     # Plotting the regions of the spectrum that are used for the cross-correlation analysis on every axis
     wave_rest = spectrum.wavelength / (1 + spectrum.redshift)
     for ax in [ax0, ax1, ax2]:
         ax.fill_between(wave_rest, -100, 100, where=mask_data, color="red", alpha=.15, label="Pixels used for the cross-correlation analysis", step="mid")
         ax.set_xlim(1030, 1120)
-        ax.legend(fontsize=8, loc="upper right")
+        ax.legend(fontsize=11, loc="upper right")
         ax.grid(True, alpha=.3)
 
     # Formatting and diplaying the plot
-    fig.text(.5, .63, rf"$\Downarrow$ H$_2$ injection $\Downarrow$", ha="center", va="center", fontsize=14, fontweight="bold")
-    fig.text(.5, .355, rf"$\Downarrow$ Noise addition $\Downarrow$", ha="center", va="center", fontsize=14, fontweight="bold") 
+    fig.text(.5, .63, rf"$\Downarrow$ H$_2$ injection $\Downarrow$", ha="center", va="center", fontsize=20, fontweight="bold")
+    fig.text(.5, .355, rf"$\Downarrow$ Noise addition $\Downarrow$", ha="center", va="center", fontsize=20, fontweight="bold") 
     fig.subplots_adjust(left=0.15)
+
     plt.show(block=True)
     plt.close(fig)
 
@@ -286,4 +288,71 @@ def plot_absorption_template_stack() -> None:
     plt.close(fig)
 
     # Returning to the calling function
+    return
+
+# Function to plot the distribution of the correlation parameter for our search sample
+def plot_corr_param_dist() -> None:
+    """
+    """
+    # Loading the data for our search sample
+    data = load_search_sample_table()
+
+    # Creating the correlation parameter grid to include 0.43 exactly
+    n_bins = 34
+    edges = np.linspace(0, data[Col.CORR_PARAM].max(), n_bins + 1)
+    i = np.argmin(np.abs(edges[1:-1] - 0.43)) + 1
+    edges[i] = 0.43
+    corr_param_grid = np.sort(edges)
+
+    # Defining the categories list, and the labels and colors dictionaries
+    categories = [Categories.OTHER, Categories.CONFIRMED, Categories.UNSURE, Categories.REJECTED]
+    colors = {Categories.OTHER:"blue", Categories.CONFIRMED:"green", Categories.UNSURE:"orange", Categories.REJECTED:"red"}
+    labels = {Categories.OTHER:"Unselected", Categories.CONFIRMED:"Confirmed", Categories.UNSURE:"Unsure", Categories.REJECTED:"Rejected"}
+    # Extract data for each category
+    plot_data = []
+    labels_list = []
+    color_list = []
+    for category in categories:
+        category_table : pd.DataFrame = data[data[Col.CATEGORY] == category].dropna(subset=[Col.CORR_PARAM])
+        plot_data.append(category_table[Col.CORR_PARAM])
+        labels_list.append(f"{labels[category]} (N = {len(category_table)})")
+        color_list.append(colors[category])
+
+    # Counts per category and bin
+    counts = np.array([np.histogram(values, bins=corr_param_grid)[0] for values in plot_data])
+    total_per_bin = counts.sum(axis=0)
+    conf_idx, unsu_idx = categories.index(Categories.CONFIRMED), categories.index(Categories.UNSURE)
+    # Computing the fraction of confirmed and candidate systems in each bins
+    conf_frac = np.divide(counts[conf_idx], total_per_bin, out=np.full(total_per_bin.shape, np.nan, dtype=float), where=(total_per_bin != 0))
+    cand_frac = np.divide((counts[conf_idx] + counts[unsu_idx]), total_per_bin, out=np.full(total_per_bin.shape, np.nan, dtype=float), where=(total_per_bin != 0))
+
+
+    # Creating the figure and the axes
+    fig, ax = plt.subplots(figsize=(10,8))
+    ax_frac = ax.twinx()
+
+    # Plotting the distribution cumulative histogram of the correlation parameter for each category
+    ax.hist(plot_data, bins=corr_param_grid, stacked=True, histtype="stepfilled", edgecolor="black", facecolor=color_list, alpha=.6, linewidth=1.5, label=labels_list)
+    # Plotting the evolution of the fraction of confirmed and candidate systems with the correlation parameter
+    bin_centers = (corr_param_grid[:-1] + corr_param_grid[1:]) / 2
+    ax_frac.plot(bin_centers, conf_frac, color="darkgreen", lw=3., label="Fraction of confirmed")
+    ax_frac.plot(bin_centers, cand_frac, color="darkorange", lw=1.5, label="Fraction of candidate")
+    ax.axvline(0.43, color="k", linestyle="--", lw=2.,)
+
+    # Formatting the plot and displaying it
+    ax.set_xlim(.0, 1.)
+    ax.set_yscale("log")
+    ax.tick_params(axis="x", which="both", top=True, bottom=True)
+    ax.set_xlabel(r"Correlation parameter $C$", fontsize=16)
+    ax.set_ylabel("Cumulative number of spectra (log-scale)", fontsize=16)
+    handles1, labels1 = ax.get_legend_handles_labels()
+    handles2, labels2 = ax_frac.get_legend_handles_labels()
+    plt.legend(handles=handles1 + handles2, labels=labels1 + labels2, loc="upper right", fontsize=11.5, frameon=False)
+    ax_frac.set_ylim(.01, 1.01)
+    ax_frac.set_yscale("linear")
+    ax_frac.set_ylabel("Fraction of systems", fontsize=16)
+    plt.show(block=True)
+    plt.close(fig)
+
+
     return

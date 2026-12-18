@@ -9,7 +9,7 @@ from src.desiqso.analysis.completeness import run_completeness_analysis
 from src.desiqso.models.profile import Profile
 from src.desiqso.constants import DESI_RESOLUTION_POWER
 
-# Entry point for the `run-mock-analysis` command
+# Entry point for the `rmake completeness-analysis` command
 if __name__ == "__main__":
 
     # Creating the synthetic profile to use for the completeness analysis on the flight

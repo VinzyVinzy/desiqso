@@ -616,10 +616,10 @@ def mock_spectra_statistics(mock_spectra : dict[str, SpectrumRecord], profile_to
     # Defining the data, save path and additionnal labels to plot on the statistics plots
     plot_params = [
         (results,      f"{output_folder}stats/statistics_all/",           "MOCK ANALYSIS : All spectra"),
-        (mock_results, f"{output_folder}stats/statistics_mock/",          "MOCK ANALYSIS : Mock spectra"),
-        (mock_success, f"{output_folder}stats/statistics_mock_valid/",    "MOCK ANALYSIS : Mock spectra (valid)"),
-        (mock_failed,  f"{output_folder}stats/statistics_mock_not_valid/","MOCK ANALYSIS : Mock spectra (not valid)"),
-        (false_mock,   f"{output_folder}stats/statistics_false_mock/",    "MOCK ANALYSIS : False mock spectra"),
+    #    (mock_results, f"{output_folder}stats/statistics_mock/",          "MOCK ANALYSIS : Mock spectra"),
+    #    (mock_success, f"{output_folder}stats/statistics_mock_valid/",    "MOCK ANALYSIS : Mock spectra (valid)"),
+    #    (mock_failed,  f"{output_folder}stats/statistics_mock_not_valid/","MOCK ANALYSIS : Mock spectra (not valid)"),
+    #    (false_mock,   f"{output_folder}stats/statistics_false_mock/",    "MOCK ANALYSIS : False mock spectra"),
     ]
 
     # Looping over the plot parameters
@@ -640,16 +640,16 @@ def mock_spectra_statistics(mock_spectra : dict[str, SpectrumRecord], profile_to
     # Selecting maximum 10 random valid mock spectra with a fixed seed for reproductibility
     table = mock_success.sample(n=min(5, len(mock_success)), random_state=42)
     # Loop on the list of valid spectra
-    for _, row in tqdm(table.iterrows(), total=len(table), desc="Plotting valid mock spectra", unit="spectra"):
+    #for _, row in tqdm(table.iterrows(), total=len(table), desc="Plotting valid mock spectra", unit="spectra"):
         # Plotting the spectrum using the dedicated function, without showing the plot
-        plot_spectrum_from_row(row=row, folderpath="", record=mock_spectra[row[ColNames.FILENAME]], output_folder=f"{output_folder}spectra_mock_valid/")
+    #    plot_spectrum_from_row(row=row, folderpath="", record=mock_spectra[row[ColNames.FILENAME]], output_folder=f"{output_folder}spectra_mock_valid/")
     
     # Selecting maximum 10 random not valid mock spectra with a fixed seed for reproductibility
     table = mock_failed.sample(n=min(5, len(mock_failed)), random_state=42)
     # Loop on the list of valid spectra
-    for _, row in tqdm(table.iterrows(), total=len(table), desc="Plotting not valid mock spectra", unit="spectra"):
+    #for _, row in tqdm(table.iterrows(), total=len(table), desc="Plotting not valid mock spectra", unit="spectra"):
         # Plotting the spectrum using the dedicated function, without showing the plot
-        plot_spectrum_from_row(row=row, folderpath="", record=mock_spectra[row[ColNames.FILENAME]], output_folder=f"{output_folder}spectra_mock_not_valid/")
+    #    plot_spectrum_from_row(row=row, folderpath="", record=mock_spectra[row[ColNames.FILENAME]], output_folder=f"{output_folder}spectra_mock_not_valid/")
 
     # Returning to the main function
     return
@@ -742,32 +742,35 @@ def sample_completeness_analysis(mock_spectra : dict[str, SpectrumRecord],  outp
             false_detections[i] = false_detection*100
 
         # Creating the figure and axis
-        _, ax = plt.subplots(figsize=(14,8))
+        _, ax = plt.subplots(figsize=(10,8))
         # Plotting the completenesses
-        ax.plot(thresholds, completenesses, color='blue', label=rf"Completeness ($C$)")
+        ax.plot(thresholds, completenesses, color='blue', label=r"$\mathcal{C}$")
         # Plotting the purities
-        ax.plot(thresholds, purities, color='green', label=rf"Purity ($P$)")
+        #ax.plot(thresholds, purities, color='green', label=rf"Purity ($P$)")
         # Plotting the false detections
-        ax.plot(thresholds, false_detections, color='red', label=rf"False detection rate ($FR$)")
+        ax.plot(thresholds, false_detections, color='red', label=r"$FDR$")
         # Displaying the number of spectra used
-        ax.text(0.05, 0.10, rf"N$_{{H_2}}$ = {len(results_true)}"+"\n"+rf"N$_{{~H_2}}$ = {len(results_false)}", transform=ax.transAxes, fontsize=12, va='top')
+        ax.text(0.05, 0.10, rf"N$_{{H_2}}$ = {len(results_true)}"+"\n"+rf"N$_{{total}}$ = {len(results_true)+len(results_false)}", transform=ax.transAxes, fontsize=12, va='top')
         # Finding the best threshold, corresponding to the first threshold value for which the false detection rate is inferior to 1%
-        best_threshold = thresholds[np.argmax(false_detections < 1)]
-        plt.axvline(best_threshold, color='red', linestyle='--', linewidth=1.5, label=rf"Best threshold: {best_threshold:.2f}, $C=${completenesses[np.argmax(false_detections < 1)]:.2f}%, $P=${purities[np.argmax(false_detections < 1)]:.2f}%, $FR=${false_detections[np.argmax(false_detections < 1)]:.2f}%")
+        #best_threshold = thresholds[np.argmax(false_detections < 1)]
+        #plt.axvline(best_threshold, color='red', linestyle='--', linewidth=1.5, label=rf"Best threshold: {best_threshold:.2f}, $C=${completenesses[np.argmax(false_detections < 1)]:.2f}%, $P=${purities[np.argmax(false_detections < 1)]:.2f}%, $FR=${false_detections[np.argmax(false_detections < 1)]:.2f}%")
         # Displaying the current threshold and the associated completeness
         if column == ColNames.CORR_PARAM:
-            plt.axvline(CORRELATION_PARAM_THRESHOLD, color="k", linestyle=":", linewidth=1.5, label=f"Current threshold: {CORRELATION_PARAM_THRESHOLD:.2f}, $C=${completenesses[np.argmin(np.abs(thresholds - CORRELATION_PARAM_THRESHOLD))]:.2f}%, $P=${purities[np.argmin(np.abs(thresholds - CORRELATION_PARAM_THRESHOLD))]:.2f}%, $FR=${false_detections[np.argmin(np.abs(thresholds - CORRELATION_PARAM_THRESHOLD))]:.2f}%")
+            plt.axvline(CORRELATION_PARAM_THRESHOLD, color="k", linestyle=":", linewidth=1.5, label=rf"$C={CORRELATION_PARAM_THRESHOLD:.2f}$")
         # Setting x-axis and y-axis limits
         plt.xlim(min(thresholds), max(thresholds))
         plt.ylim(-5, 105)
         # Adding the legend and title
-        plt.title(f"Evolution of algorithm completeness, purity and false detection rate with the threshold on {column}\nFitted profile: {profile_fitted.name}\nAdded profile: {profile_added.name}")
-        plt.legend(loc="upper left", fontsize=10)
+        #plt.title(f"Evolution of algorithm completeness, purity and false detection rate with the threshold on {column}\nFitted profile: {profile_fitted.name}\nAdded profile: {profile_added.name}")
+        plt.legend(loc="upper right", fontsize=12, frameon=False)
         # Setting axis labels
-        plt.xlabel(f"{column} threshold value")
-        plt.ylabel("Completeness, purity and false detection rate (%)")
+        if column == ColNames.CORR_PARAM:
+            plt.xlabel(r"$C$", fontsize=14)
+        else:
+            plt.xlabel(f"{column} threshold value", fontsize=14)
+        plt.ylabel(r"$\mathcal{C}$ and $FDR$ (%)", fontsize=14)
         # Adding the grid
-        plt.grid(alpha=0.3)
+        #plt.grid(alpha=0.3)
         # Saving the figure
         plt.savefig(f"{output_folder}{COLUMN_FILE_LABELS[column]}.png", dpi=400)
         # Closing the figure

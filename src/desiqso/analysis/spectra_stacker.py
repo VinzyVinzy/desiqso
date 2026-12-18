@@ -11,7 +11,7 @@ from tqdm import tqdm
 
 # Local imports
 from src.desiqso.data.sample import load_search_sample_table
-from desiqso.analysis.absorption import build_cnst_speed_wl_grid
+from src.desiqso.analysis.absorption import build_cnst_speed_wl_grid
 from src.desiqso.config import (settings, SPECTRA_PLOTS_FOLDER, COMPOSITE_SPECTRA_FILE, COMPOSITE_SPECTRA_FIGURES_FOLDER,)
 from src.desiqso.constants import (Col, ColNames, Categories,)
 from src.desiqso.data.loader import load_spectrum_from_filename
@@ -256,7 +256,7 @@ def build_absorption_stacks() -> None:
     # Cache directory
     cache_dir = Path(SPECTRA_PLOTS_FOLDER) / "absorption_stacks/cache"
     cache_dir.mkdir(parents=True, exist_ok=True)
-    cache_file = cache_dir / "h2_build_abs_stacks.npz"
+    cache_file = cache_dir / "abs_stacks.npz"
 
     # Check whether the cache exists
     if cache_file.exists():
@@ -298,7 +298,7 @@ def build_absorption_stacks() -> None:
         conf = data[data[Col.CATEGORY].isin([Categories.CONFIRMED])].copy()
         unsu = data[data[Col.CATEGORY].isin([Categories.UNSURE])].copy()
         reje = data[data[Col.CATEGORY].isin([Categories.REJECTED])].copy()
-        leak = data[(data[Col.CATEGORY].isin([Categories.CONFIRMED])) & (data[Col.F_LEAK] > 0.05)].copy()
+        leak = data[(data[Col.CATEGORY].isin([Categories.CONFIRMED])) & (data[Col.F_LEAK] > 0.03)].copy()
         
         # Creating a common rest-frame wavelength grid, with a constant velocity pixel size
         rest_grid = build_cnst_speed_wl_grid(800., 2500., 20.)
@@ -316,37 +316,38 @@ def build_absorption_stacks() -> None:
         leak_zem = leak[ColNames.QSO_Z].tolist()
 
         # Confirmed median stack using absorption redshift
-        conf_stack_abs, conf_abs_ncontrib = build_abs_stack(conf_spectra, conf_zabs, rest_grid, composite_wave, composite_flux)
+        conf_stack_abs, conf_stack_abs_err, conf_abs_ncontrib = build_abs_stack(conf_spectra, conf_zabs, rest_grid, composite_wave, composite_flux)
         # Confirmed mean stack using absorption redshift
-        conf_mean_stack_abs, conf_mean_abs_ncontrib = build_abs_stack(conf_spectra, conf_zabs, rest_grid, composite_wave, composite_flux, mode="mean")
+        conf_mean_stack_abs, conf_mean_stack_abs_err, conf_mean_abs_ncontrib = build_abs_stack(conf_spectra, conf_zabs, rest_grid, composite_wave, composite_flux, mode="mean")
         # Confirmed median stack using emission redshift
-        conf_stack_em, conf_em_ncontrib = build_abs_stack(conf_spectra, conf_zem, rest_grid, composite_wave, composite_flux)
+        conf_stack_em, conf_stack_em_err, conf_em_ncontrib = build_abs_stack(conf_spectra, conf_zem, rest_grid, composite_wave, composite_flux)
         # Confirmed mean stack using emission redshift
-        conf_mean_stack_em, conf_mean_em_ncontrib = build_abs_stack(conf_spectra, conf_zem, rest_grid, composite_wave, composite_flux, mode="mean")
+        conf_mean_stack_em, conf_mean_stack_em_err, conf_mean_em_ncontrib = build_abs_stack(conf_spectra, conf_zem, rest_grid, composite_wave, composite_flux, mode="mean")
         # Unsure stack
-        unsu_stack, unsu_ncontrib = build_abs_stack(unsu_spectra, unsu_zabs, rest_grid, composite_wave, composite_flux)
+        unsu_stack, unsu_stack_err, unsu_ncontrib = build_abs_stack(unsu_spectra, unsu_zabs, rest_grid, composite_wave, composite_flux)
         # Rejected stack
-        reje_stack, reje_ncontrib = build_abs_stack(reje_spectra, reje_zabs, rest_grid, composite_wave, composite_flux)
+        reje_stack, reje_stack_err, reje_ncontrib = build_abs_stack(reje_spectra, reje_zabs, rest_grid, composite_wave, composite_flux)
         # Leaking Lyman alpha mean stack using emission redshift
-        leak_mean_stack_em, leak_mean_em_ncontrib = build_abs_stack(leak_spectra, leak_zem, rest_grid, composite_wave, composite_flux, mode="mean")
+        leak_mean_stack_em, leak_mean_stack_em_err, leak_mean_em_ncontrib = build_abs_stack(leak_spectra, leak_zem, rest_grid, composite_wave, composite_flux, mode="mean")
         # Leaking Lyman alpha mean stack using absorption redshift
-        leak_mean_stack_abs, leak_mean_abs_ncontrib = build_abs_stack(leak_spectra, leak_zabs, rest_grid, composite_wave, composite_flux, mode="mean")
+        leak_mean_stack_abs, leak_mean_stack_abs_err, leak_mean_abs_ncontrib = build_abs_stack(leak_spectra, leak_zabs, rest_grid, composite_wave, composite_flux, mode="mean")
 
         # Save results
         np.savez_compressed(cache_file, rest_grid=rest_grid, 
-                            conf_stack_abs=conf_stack_abs, conf_abs_ncontrib=conf_abs_ncontrib,
-                            conf_mean_stack_abs=conf_mean_stack_abs, conf_mean_abs_ncontrib=conf_mean_abs_ncontrib,
-                            conf_stack_em=conf_stack_em, conf_em_ncontrib=conf_em_ncontrib,
-                            conf_mean_stack_em=conf_mean_stack_em, conf_mean_em_ncontrib=conf_mean_em_ncontrib,
-                            unsu_stack=unsu_stack, unsu_ncontrib=unsu_ncontrib,
-                            reje_stack=reje_stack, reje_ncontrib=reje_ncontrib,
-                            leak_mean_stack_abs=leak_mean_stack_abs, leak_mean_abs_ncontrib=leak_mean_abs_ncontrib,
-                            leak_mean_stack_em=leak_mean_stack_em, leak_mean_em_ncontrib=leak_mean_em_ncontrib,)
+                            conf_stack_abs=conf_stack_abs, conf_stack_abs_err=conf_stack_abs_err, conf_abs_ncontrib=conf_abs_ncontrib,
+                            conf_mean_stack_abs=conf_mean_stack_abs, conf_mean_stack_abs_err=conf_mean_stack_abs_err, conf_mean_abs_ncontrib=conf_mean_abs_ncontrib,
+                            conf_stack_em=conf_stack_em, conf_stack_em_err=conf_stack_em_err, conf_em_ncontrib=conf_em_ncontrib,
+                            conf_mean_stack_em=conf_mean_stack_em, conf_mean_stack_em_err=conf_mean_stack_em_err, conf_mean_em_ncontrib=conf_mean_em_ncontrib,
+                            unsu_stack=unsu_stack, unsu_stack_err=unsu_stack_err, unsu_ncontrib=unsu_ncontrib,
+                            reje_stack=reje_stack, reje_stack_err=reje_stack_err, reje_ncontrib=reje_ncontrib,
+                            leak_mean_stack_abs=leak_mean_stack_abs, leak_mean_stack_abs_err=leak_mean_stack_abs_err, leak_mean_abs_ncontrib=leak_mean_abs_ncontrib,
+                            leak_mean_stack_em=leak_mean_stack_em, leak_mean_stack_em_err=leak_mean_stack_em_err, leak_mean_em_ncontrib=leak_mean_em_ncontrib,)
         print(f"[INFO] Stacks saved to {cache_file}\n")
     
     # Defining the wavelengths windows to plot
     wavelength_windows = [
-        (1090., 1240.),
+#        (940., 1090.),
+#        (1090., 1240.),
         (1240., 1390.),
         (1390., 1540.),
         (1540., 1690.),
@@ -358,7 +359,7 @@ def build_absorption_stacks() -> None:
     ]
     
     # List of species whose metal lines are interesting
-    line_species = ["SiII", "SiII*", "CI", "OI", "NiII", "CII", "CII*", "SiIV", "CIV", "FeII", "AlII", "AlIII", "ZnII", "MgI", "CrII"]
+    line_species = ["SiII", "SiII*", "CI", "OI", "NiII", "CII", "CII*", "SiIV", "CIV", "FeII", "AlII", "AlIII", "ZnII", "MgI", "CrII", "H2J0", "H2J1", "SII"]
     atom = load_atom()
     # Collecting all transitions available
     candidates = []
@@ -380,17 +381,17 @@ def build_absorption_stacks() -> None:
     plt.ioff()
     print("[INFO] Plotting the median stacked spectra...\n")
     parameters = [
-        (conf_stack_abs, conf_abs_ncontrib,"confirmed_abs_build_abs_stack"), 
-        (conf_stack_em, conf_em_ncontrib, "confirmed_em_build_abs_stack"), 
-        (unsu_stack, unsu_ncontrib, "unsure_build_abs_stack"), 
-        (reje_stack, reje_ncontrib, "rejected_build_abs_stack"), 
+        (conf_stack_abs, conf_abs_ncontrib,"confirmed_abs_median_stack"), 
+        (conf_stack_em, conf_em_ncontrib, "confirmed_em_median_stack"), 
+        (unsu_stack, unsu_ncontrib, "unsure_median_stack"), 
+        (reje_stack, reje_ncontrib, "rejected_median_stack"), 
         (conf_mean_stack_abs, conf_mean_abs_ncontrib, "confirmed_abs_mean_stack"), 
         (conf_mean_stack_em, conf_mean_em_ncontrib, "confirmed_em_mean_stack"), 
         (leak_mean_stack_abs, leak_mean_abs_ncontrib, "leak_abs_mean_stack"), 
         (leak_mean_stack_em, leak_mean_em_ncontrib, "leak_em_mean_stack")
     ]
     for stack, ncontrib, category in parameters:
-        fig, axes = plt.subplots(9, 1, figsize=(12, 15), sharex=False)
+        fig, axes = plt.subplots(8, 1, figsize=(15, 13), sharex=False)
         for ax, (wmin, wmax) in zip(axes, wavelength_windows):
             mask = (rest_grid >= wmin) & (rest_grid <= wmax) & np.isfinite(stack)
             ax.text(0.95, 0.05, f"{np.median(ncontrib[mask]):.0f} spectra", transform=ax.transAxes, fontsize=8, color="gray")
@@ -401,7 +402,8 @@ def build_absorption_stacks() -> None:
                 if wmin <= wavelength <= wmax:
                     yline = np.interp(wavelength, x, y)
                     ax.vlines(wavelength, ymin=0., ymax=yline-.05, color="tab:blue", lw=.8)
-                    ax.text(wavelength, .02, label, rotation=90, color="tab:blue", fontsize=6.5, ha="right", va="bottom", transform=ax.get_xaxis_transform())
+                    ax.text(wavelength, .02, label, rotation=90, color="tab:blue", fontsize=9, ha="right", va="bottom", transform=ax.get_xaxis_transform())
+            ax.tick_params(axis="y", right=True, left=True, direction="in", length=10.,)
             ax.set_xlim(wmin, wmax)
             ax.set_ylim(max(0, np.nanmin(y) - .15), np.nanmax(y) + .05)
         axes[-1].set_xlabel(r"Rest-frame wavelength [$\AA$]")
@@ -475,5 +477,16 @@ def build_abs_stack(spectra : list[SpectrumRecord], abs_redshifts : list[float],
     else:
         stack = np.nanmedian(normalized_spectra, axis=0)
 
+    # Estimating bootstrap uncertainty for a median stack
+    rng = np.random.default_rng(42)
+    n_boot = 1000
+    n_spec = normalized_spectra.shape[0]
+    boot_stacks = np.full((n_boot, normalized_spectra.shape[1]), np.nan)
+    for i in range(n_boot):
+        # Resample whole spectra, preserving each spectrum's wavelength correlations
+        idx = rng.integers(0, n_spec, size=n_spec)
+        boot_stacks[i] = np.nanmedian(normalized_spectra[idx], axis=0)
+    stack_err = np.nanstd(boot_stacks, axis=0, ddof=1)
+
     # Return the stacked flux and the number of contributing spectra at each pixel arrays
-    return stack, ncontrib
+    return stack, stack_err, ncontrib

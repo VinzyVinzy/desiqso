@@ -81,7 +81,7 @@ def build_search_sample_table() -> None:
         )
     merged_table = merged_table.merge(
           data_unique[
-                [Col.NAME, Col.G_R_COLOR, Col.G_I_COLOR, Col.G_Z_COLOR, Col.G_W1_COLOR, Col.R_I_COLOR, Col.R_Z_COLOR, Col.R_W1_COLOR, Col.AV_FIT, Col.OPT_RESIDUALS, Col.IFR_RESIDUALS,]
+                [Col.NAME, Col.G_R_COLOR, Col.R_I_COLOR, Col.R_Z_COLOR, Col.R_W1_COLOR, Col.AV_FIT, Col.OPT_RESIDUALS, Col.IFR_RESIDUALS,]
             ], 
           on=PhysColNames.NAME, 
           how="left",
@@ -352,7 +352,7 @@ def explore_N19_samples() -> None:
 
     # If the cache folder contains all the systems
     if len(os.listdir(cache_folder_desi)) > 10:
-        print(f"\n[INFO] All {len(systems)} systems are already cached in {cache_folder_desi}.\n")
+        print(f"\n[INFO] All {len(os.listdir(cache_folder_desi))} systems are already cached in {cache_folder_desi}.\n")
     # Else, download and cache the spectrum for each system
     else:
         # Creation of Sparcl Client Instance
@@ -398,7 +398,7 @@ def explore_N19_samples() -> None:
 
     # If the cache folder contains all the systems
     if len(os.listdir(cache_folder_sdss)) >= len(systems):
-        print(f"\n[INFO] All {len(systems)} systems are already cached in {cache_folder_sdss}.\n")
+        print(f"\n[INFO] All {len(os.listdir(cache_folder_sdss))} systems are already cached in {cache_folder_sdss}.\n")
     # Else, download and cache the spectra for each system
     else:
         # Search radius of 1 arcsec
@@ -492,9 +492,8 @@ def explore_N19_samples() -> None:
             tqdm.write(f"\t- SNR: {row[Col.SNR].values[0]}")
             tqdm.write(f"\t- Category (after visual inspection): {row[Col.CATEGORY].values[0]}")
             tqdm.write(f"\t- Correlation parameter value: {row[Col.CORR_PARAM].values[0]}\n")
-        if np.sum(mask & data[Col.CATEGORY].isin([Categories.CONFIRMED])) > 0:
             counter += 1
-    print(f"\n[INFO] Found {counter} systems detected in both N+19 the DESI cross-correlation analysis.\n")
+    print(f"\n[INFO] Found {counter} systems detected in Noterdaeme+19 and present in the DESI cross-correlation analysis search sample.\n")
 
     # =================================================================
     # Searching for spectra of this study candidate sample in SDSS-DR20
@@ -530,7 +529,7 @@ def explore_N19_samples() -> None:
     os.makedirs(f"{plot_folder_N19_2}double/", exist_ok=True)
     os.makedirs(f"{plot_folder_N19_2}combined/", exist_ok=True)
     cand_data = data[data[Col.CATEGORY].isin([Categories.CONFIRMED, Categories.UNSURE]) | (data[Col.FILENAME] == "desi_J081614.21+035819.79.fits")]
-    if len(os.listdir(f"{plot_folder_N19_2}double/")) <= 23:
+    if len(os.listdir(f"{plot_folder_N19_2}double/")) < 23:
         for _, row in tqdm(cand_data.iterrows(), desc="Plotting spectra", unit="system", total=len(cand_data)):
             sdss_file = os.path.join(cache_folder_sdss_2, row[Col.FILENAME]) if row[Col.FILENAME] != "desi_J081614.21+035819.79.fits" else os.path.join(cache_folder_sdss, "desi_J081614.21+035819.77.fits")
             # Checking if the system has both DESI and SDSS spectra cached

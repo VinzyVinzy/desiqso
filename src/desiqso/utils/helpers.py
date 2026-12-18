@@ -11,8 +11,7 @@ import pandas as pd
 
 # Local imports
 from src.desiqso.config import (CORE_TRANSMISSION_THRESHOLD, SNR_THRESHOLD, CORRELATION_PARAM_THRESHOLD,)
-from src.desiqso.constants import (C_KMS, Categories, Col, ColNames, H2_LYMAN_WERNER_BANDS,)
-from src.desiqso.data.sample import load_search_sample_table
+from src.desiqso.constants import (C_KMS, ColNames, H2_LYMAN_WERNER_BANDS,)
 
 # Utility function to normalize an array using the min-max normalization
 def normalize(x : np.ndarray) -> np.ndarray:
@@ -264,28 +263,3 @@ def smc_extinction_curve(wave : u.Quantity) -> np.ndarray:
     # Combine optical/UV and infrared extinction curves before returning
     tau = np.where(x > x_join, tau_fm, tau_ir*norm)
     return tau
-
-# Utility function to print a ready to use LaTeX table from our results to use in the paper
-def make_results_table_latex() -> None:
-    """
-    This function prints a ready to use LaTeX table from our results to use in the paper. It retrieves the relevant data from the `search_sample` table and formats it into a LaTeX table format.
-    """
-
-    # Loading the data and selecting only the confirmed and unsure candidates
-    data = load_search_sample_table()
-    cand = data[data[Col.CATEGORY].isin([Categories.CONFIRMED, Categories.UNSURE])]
-    # Looping over the table rows and printing the relevant information in LaTeX format
-    for _, row in cand.iterrows():
-        ra_h, ra_m, ra_s = Angle(row[Col.RA], unit="deg").hms
-        dec_d, dec_m, dec_s = Angle(row[Col.DEC], unit="deg").dms
-        ra_str = f"{int(ra_h):02d}:{int(ra_m):02d}:{abs(ra_s):05.2f}"
-        sign = "+" if row[Col.DEC] >= 0 else "-"
-        dec_str = f"{sign}{int(abs(dec_d)):02d}:{int(abs(dec_m)):02d}:{abs(dec_s):05.2f}"
-        rel_str = f"{"+" if row[Col.REL_SPEED] >= 0 else "-"}{abs(row[Col.REL_SPEED]):07.2f}"
-        if row[Col.CATEGORY] == Categories.CONFIRMED:
-            print(f"\t{ra_str} & {dec_str} & {row[Col.QSO_Z]:.3f} & {row[Col.Z]:.3f} & {rel_str} & {row[Col.LOG_N_HI]} & {row[Col.F_LEAK]:.3f} & A"+" \\\\")
-        else:
-            print(f"\t{ra_str} & {dec_str} & {row[Col.QSO_Z]:.3f} & {row[Col.Z]:.3f} & {rel_str} & 00.0 & 0.000 & B"+" \\\\")
-
-    # Returning to the calling function
-    return

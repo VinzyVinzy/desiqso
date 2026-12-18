@@ -41,7 +41,7 @@ plot_sizes = {
     ColNames.CORR_PROB  : [0, 0], 
     ColNames.CORR_COEFF : [-0.05, 0.9], 
     ColNames.CORR_PARAM : [-0.05, 1.05], 
-    ColNames.CORE_TRANS : [-0.60, 0.80],
+    ColNames.CORE_TRANS : [-0.40, 0.80],
     ColNames.Z          : [2.5, 6.0], 
     ColNames.QSO_Z      : [2.5, 6.0], 
     ColNames.SNR        : [0, 50],
@@ -434,7 +434,7 @@ def plot_distribution(plot_pairs : list[tuple[str,str]], thresholds : dict[str, 
             plt.axhline(y=CORRELATION_PARAM_THRESHOLD, color="black", linestyle="--", linewidth=2)
 
         # Displaying the number of spectra used
-        ax.text(0.05, 0.05,f"N = {len(data[x_key])}",transform=ax.transAxes,fontsize=12,va='top')
+        #ax.text(0.05, 0.05,f"N = {len(data[x_key])}",transform=ax.transAxes,fontsize=12,va='top')
         
         # Generating plot title
         title = f"{x_key} vs. {y_key} distribution"
@@ -452,30 +452,36 @@ def plot_distribution(plot_pairs : list[tuple[str,str]], thresholds : dict[str, 
                 title += f"\n{key} threshold: {min_val if min_val is not None else 'None'} - {max_val if max_val is not None else 'None'}"
 
         # Plot title and axis legend
-        plt.title(title)
+        #plt.title(title)
         if x_key == ColNames.CORR_COEFF and y_key == ColNames.CORE_TRANS:
-            plt.xlabel(r"$\rho$")
-            plt.ylabel(r"$\Delta_{core}$")
+            plt.xlabel(r"$\rho$", fontsize=14)
+            plt.ylabel(r"$\Delta_{core}$", fontsize=14)
         else:
             plt.xlabel(x_key)
             plt.ylabel(y_key)
         # Adding a grid to the plot
-        plt.grid(True, alpha=.5)
+        #plt.grid(True, alpha=.5)
         # Plotting the legend only in "scatter" mode
         if PLOT_TYPE == "scatter":
             # If the column for categorizing the data is ColNames.CATEGORY, we use the predefined colors and markers for each category
             if category_col == ColNames.CATEGORY:
-                # Defining the marker legend
-                marker_legend = [Line2D([0], [0], marker=marker, color="black", linestyle="None", markersize=8, label=f"{group}", markeredgecolor=edgecolors[group], linewidth=1.,) for group, marker in markers.items()]
-                # Adding the legend to the plot
-                plt.legend(handles=marker_legend, title="Categories", loc="upper right")
+                if len(data) != 59307:
+                    # Defining the marker legend
+                    marker_legend = [Line2D([0], [0], marker=marker, color="black", linestyle="None", markersize=8, label=f"{group}", markeredgecolor=edgecolors[group], linewidth=1.,) for group, marker in markers.items()]
+                    # Adding the legend to the plot
+                    plt.legend(handles=marker_legend, title=f"Categories", loc="upper right")
+                else:
+                    # Defining the marker legend
+                    marker_legend = [Line2D([0], [0], marker=marker, color="black", linestyle="None", markersize=8, label=f"{group.capitalize()}", markeredgecolor=edgecolors[group], linewidth=1.,) for group, marker in {Categories.CONFIRMED:"o",Categories.UNSURE:"v", Categories.REJECTED:"X",}.items()]
+                    # Adding the legend to the plot
+                    plt.legend(handles=marker_legend, loc="upper right", frameon=False)
             
             # If the column for categorizing the data is "Mock Flag", we use a personnalized legend
             if category_col == "Mock Flag":
                 # Defining the marker legend
                 marker_legend = [Line2D([0], [0], marker="o", color="black", linestyle="None", markersize=8, label=r"with H$_2$", linewidth=1.,), Line2D([0], [0], marker="x", color="black", linestyle="None", markersize=8, label=r"no H$_2$", linewidth=1.,)]
                 # Adding the legend to the plot
-                plt.legend(handles=marker_legend, title="Mock spectra", loc="upper right")
+                plt.legend(handles=marker_legend, loc="upper right", frameon=False)
 
         # Setting the plot limits
         plt.xlim(plot_sizes[x_key][0], plot_sizes[x_key][1])
@@ -684,8 +690,8 @@ def plot_scatter(data : pd.DataFrame, x_key : str, y_key : str, ax : plt.Axes, c
         # Plotting the correlation parameter threshold
         ax.plot(corr_coeffs, core_trans, color="black", linestyle="--", linewidth=2)
         # Position the label along the curve
-        x_label = 0.29
-        y_label = 1 - CORRELATION_PARAM_THRESHOLD / x_label
+        x_label = 0.32
+        y_label = 1 - (CORRELATION_PARAM_THRESHOLD / x_label)
         # Calculate the local slope
         slope = CORRELATION_PARAM_THRESHOLD / x_label**2
         # Convert the slope to an angle in screen coordinates
@@ -693,7 +699,7 @@ def plot_scatter(data : pd.DataFrame, x_key : str, y_key : str, ax : plt.Axes, c
         p2 = ax.transData.transform((x_label + 0.01, y_label + slope * 0.01))
         angle = np.degrees(np.arctan2(p2[1] - p1[1], p2[0] - p1[0]))
         # Show the label
-        ax.text(x_label, y_label, r"$C=0.43$", rotation=angle+5, rotation_mode="anchor", ha="center", va="bottom", fontsize=10, color="black")
+        ax.text(x_label, y_label, rf"$C={CORRELATION_PARAM_THRESHOLD:.2f}$", rotation=angle+5, rotation_mode="anchor", ha="center", va="bottom", fontsize=10, color="black")
 
     # Creating the colorbar and initializing it
     sm = cm.ScalarMappable(cmap=colormap_palettes[color_col], norm=norm)
@@ -701,7 +707,8 @@ def plot_scatter(data : pd.DataFrame, x_key : str, y_key : str, ax : plt.Axes, c
     # Adding the colorbar to the plot
     cbar = plt.colorbar(sm, ax=ax)
     # Labeling the colorbar
-    cbar.set_label(color_col)
+    colorbar_label = color_col if color_col != ColNames.QSO_Z else r"$z_{\mathrm{em}}$"
+    cbar.set_label(colorbar_label)
     # Setting the colorbar ticks
     cbar.set_ticks(colormap_ticks[color_col])
     cbar.set_ticklabels([str(t) for t in colormap_ticks[color_col]])

@@ -109,12 +109,15 @@ CROSS_CORRELATION_RESULTS_FOLDER = RESULTS_FOLDER + "cross_correlation/"
 # Path to cross-correlation analysis figures folder
 CROSS_CORRELATION_FIGURES_FOLDER = FIGURES_FOLDER + "cross-correlation/"
 
+# Path to the metallicity analysis results folder
+METALLICITY_FIGURES_FOLDER = FIGURES_FOLDER + "metallicity/"
+
 # Path to the synthetic photometry analysis results folders
 PHOTOMETRY_ANALYSIS_FOLDER = RESULTS_FOLDER + "photometry/"
 PHOTOMETRY_FIGURES_FOLDER = FIGURES_FOLDER + "photometry/"
 
 # Path to the composite spectra folder built
-COMPOSITE_SPECTRA_FILE = RESULTS_FOLDER + "results/composite_spectra/composite_spectra.npz"
+COMPOSITE_SPECTRA_FILE = RESULTS_FOLDER + "composite_spectra/composite_spectra.npz"
 COMPOSITE_SPECTRA_FIGURES_FOLDER = FIGURES_FOLDER + "composite_spectra/"
 
 # Path to the exported lists folder
@@ -160,3 +163,4 @@ COMPOSITE_SPECTRA_FOLDER = "data/external/quasar_composite/"
 
 # Path to the spectroscopic data table file
 ATOMIC_DATA_TABLE_FILE = "data/external/spectroscopy/atom.dat"
+LINE_LIST_FILE = "data/external/spectroscopy/linelist.dat"
